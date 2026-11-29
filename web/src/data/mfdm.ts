@@ -138,6 +138,6 @@ export const FACTORY_PRESETS: PresetSpec[] = [
   { id: '13', name: 'Berlin Dub', bpm: 124, steps: '12–16', swing: '14%', tag: 'Dub Techno' },
 ];
 
-export const GATEKEEPER_CMD = `xattr -cr "/Applications/MFDM - Drum Machine.app" \\
-  "$HOME/Library/Audio/Plug-Ins/VST3/MFDM - Drum Machine.vst3" \\
+export const GATEKEEPER_CMD = `sudo xattr -cr "/Applications/MFDM - Drum Machine.app" && \\
+xattr -cr "$HOME/Library/Audio/Plug-Ins/VST3/MFDM - Drum Machine.vst3" \\
   "$HOME/Library/Audio/Plug-Ins/Components/MFDM - Drum Machine.component"`;
