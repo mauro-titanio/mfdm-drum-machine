@@ -133,8 +133,8 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             </div>
 
             <div class="preview-meta">
-              <span>2-Page Hardware UI · Persistent Transport &amp; Preset Bar</span>
-              <code>public/images/synth.png</code>
+              <span>Live macOS Retina Capture · 2724×1536</span>
+              <code>09 - Amen Break · 168 BPM</code>
             </div>
           </div>
 
@@ -143,9 +143,9 @@ const base = import.meta.env.BASE_URL.endsWith('/')
               <figure class="preview-figure">
                 <img
                   src={`${base}images/synth.png`}
-                  alt="MFDM - Drum Machine SYNTH view showing all 10 analog drum voice panels and Master Compressor/Optical Drive bus"
-                  width="1440"
-                  height="864"
+                  alt="MFDM - Drum Machine macOS SYNTH view showing all 10 analog drum voice panels, segmented switches, and live Master Compressor GR meter"
+                  width="2724"
+                  height="1536"
                   fetchpriority="high"
                   class="preview-image"
                 />
@@ -160,15 +160,15 @@ const base = import.meta.env.BASE_URL.endsWith('/')
               <figure class="preview-figure">
                 <img
                   src={`${base}images/sequencer.png`}
-                  alt="MFDM - Drum Machine SEQUENCER view showing the 10-track 32-step polyrhythmic drum grid with per-track lengths and 5 edit modes"
-                  width="1440"
-                  height="864"
+                  alt="MFDM - Drum Machine macOS SEQUENCER view running 09 - Amen Break with 32 steps, per-step velocity heights, accents, 50% crash probability, and 2x snare ratchets"
+                  width="2724"
+                  height="1536"
                   fetchpriority="low"
                   loading="lazy"
                   class="preview-image"
                 />
                 <figcaption class="preview-caption">
-                  <span>SEQUENCER VIEW — 10×32 polyrhythmic Drum Grid with VEL, ACCENT, PROB, RATCHET &amp; live RESET</span>
+                  <span>SEQUENCER VIEW — 10×32 polyrhythmic Drum Grid with velocity, accents, probability &amp; 2x ratchets</span>
                   <span>Lock-free sample-accurate engine</span>
                 </figcaption>
               </figure>
@@ -189,6 +189,20 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             non-linear stages, fixed MIDI note mapping (36–45), and individual multi-out routing.
           </p>
         </div>
+
+        <figure class="section-shot">
+          <img
+            src={`${base}images/synth.png`}
+            alt="Full SYNTH view of MFDM - Drum Machine showing BD1, BD2, Machine, Snare, Clap, Rimshot, HiHats, Cymbals, and Master panels"
+            width="2724"
+            height="1536"
+            loading="lazy"
+          />
+          <figcaption>
+            <span>SYNTH PANEL — Dedicated knobs, segmented switches &amp; live GR LED metering per bus</span>
+            <span>Standalone · VST3 · AU</span>
+          </figcaption>
+        </figure>
 
         <ul class="voices-grid" role="list">
           {VOICES.map((voice) => (
@@ -249,6 +263,20 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             ratchets, global swing, instant phase reset, and full JSON preset recall.
           </p>
         </div>
+
+        <figure class="section-shot">
+          <img
+            src={`${base}images/sequencer.png`}
+            alt="Full SEQUENCER view of MFDM - Drum Machine showing active steps, velocity bars, accents, probability badges, and 2x ratchets on 09 - Amen Break"
+            width="2724"
+            height="1536"
+            loading="lazy"
+          />
+          <figcaption>
+            <span>DRUM GRID — Live 32-step view showing per-step velocity, accents, 50% crash probability &amp; 2x snare ratchets</span>
+            <span>Per-track lengths 1–32 + live RESET</span>
+          </figcaption>
+        </figure>
 
         <ul class="seq-grid" role="list">
           {SEQUENCER_CAPABILITIES.map((cap, idx) => (
@@ -435,8 +463,8 @@ const base = import.meta.env.BASE_URL.endsWith('/')
       if (pathIndicator) {
         pathIndicator.textContent =
           targetId === 'panel-sequencer'
-            ? 'public/images/sequencer.png'
-            : 'public/images/synth.png';
+            ? 'SEQUENCER · 09 - Amen Break (32 Steps)'
+            : 'SYNTH · 09 - Amen Break (168 BPM)';
       }
       if (moveFocus) tab.focus();
     };
