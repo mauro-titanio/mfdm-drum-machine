@@ -1,8 +1,32 @@
+# CMake & C++ build outputs
 build/
 cmake-build-*/
+dist/
+
+# Web promotional site (Astro)
+web/node_modules/
+web/dist/
+web/.astro/
+
+# OS & editor files
 .DS_Store
 *.swp
 *.swo
 .vscode/
 .idea/
 *.user
+*.log
+
+# AI agent / session artifacts
+GOAL.md
+DESIGN.md
+AGENTS.md
+CLAUDE.md
+PLAN.md
+.agent/
+.agents/
+.antigravity/
+.claude/
+.cursor/
+.codex/
+docs/specs/

@@ -28,7 +28,7 @@ Paneles analógicos virtuales de las 10 voces + sección Master estéreo (con ov
 6. **RIMSHOT** (Triple Bridged-T HI/LOW/CLV + SVF + Mod Decay / Filter Mod bipolar)
 7. **HIHATS (OH + CH)** (Fuente metálica compartida, BP, `EXCL` / `FADE` / `IND`)
 8. **CYMBALS (Crash + Ride)** (10 pares sintetizados + carga WAV `48 kHz 16-bit mono` en `CRASH/` y `RIDE/` + `Ride Loop`)
-9. **MASTER** (Compresor estéreo soft-knee hasta `+40 dB` + LED GR + Distorsión óptica 4x OS)
+9. **MASTER** (Compresor estéreo soft-knee hasta `+40 dB` + LED GR + Distorsión óptica 4x OS con Auto-Gain + Safety Limiter interno a `-0.5 dBFS`)
 
 ### Página 2 — `[ SEQUENCER ]`
 Secuenciador polirrítmico multipista tipo Drum Grid (100% *lock-free* y *sample-accurate* dentro de `processBlock`):
@@ -76,4 +76,22 @@ ctest --test-dir build --output-on-failure
 ```bash
 cp -R "build/MFDM_artefacts/Release/AU/MFDM - Drum Machine.component" ~/Library/Audio/Plug-Ins/Components/
 auval -v aumu MFDM Mfdm
+```
+
+## Empaquetado de Release para macOS
+
+```bash
+./scripts/package_macos.sh
+```
+
+Compila `Standalone`, `VST3` y `AU` en modo `Release` y genera `dist/MFDM-Drum-Machine-macOS-v1.0.0.zip` junto con `INSTALL.txt`.
+
+## Sitio Web (`web/`)
+
+Sitio estático promocional construido con Astro (listo para Vercel o GitHub Pages):
+
+```bash
+cd web
+npm install
+npm run build
 ```
