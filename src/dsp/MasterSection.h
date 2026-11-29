@@ -33,13 +33,32 @@ public:
     }
 
 private:
+    static float applyCeilingGuard(float x) noexcept;
+
     float sr = 48000.0f;
     float compEnvDb = -96.0f;
     float optoEnvL = 0.0f;
     float optoEnvR = 0.0f;
 
+    // Auto-gain RMS level matcher state (wet branch of Master Drive)
+    float dryRmsSq = 0.0f;
+    float wetRmsSq = 0.0f;
+    float wetTrimGain = 1.0f;
+
+    // Hidden safety limiter state (-0.5 dBFS ceiling)
+    float limGain = 1.0f;
+
+    // Precomputed filter time-constant coefficients (updated in prepare)
+    float optoCoeff = 0.999f;
+    float rmsCoeff  = 0.9999f;
+    float trimCoeff = 0.9998f;
+    float limAttCoeff = 0.85f;
+    float limRelCoeff = 0.9997f;
+
     Oversampler4x driveOsL;
     Oversampler4x driveOsR;
+    DcBlocker wetDcL;
+    DcBlocker wetDcR;
     DcBlocker dcL;
     DcBlocker dcR;
 

@@ -17,7 +17,7 @@ bool runHiHatsTests(std::string& errOut);
 bool runCymbalsTests(std::string& errOut);
 bool runMasterTests(std::string& errOut);
 bool runSequencerTests(std::string& errOut);
-bool runStorageTests(std::string& errOut);
+bool runPresetTests(std::string& errOut);
 bool runSyncTests(std::string& errOut);
 bool runProcessorIntegrationTests(std::string& errOut);
 }
@@ -50,7 +50,7 @@ int main(int argc, char** argv)
         { "Cymbals", volt10::tests::runCymbalsTests },
         { "Master", volt10::tests::runMasterTests },
         { "Sequencer", volt10::tests::runSequencerTests },
-        { "Storage", volt10::tests::runStorageTests },
+        { "Presets", volt10::tests::runPresetTests },
         { "Sync", volt10::tests::runSyncTests },
         { "ProcessorIntegration", volt10::tests::runProcessorIntegrationTests }
     };

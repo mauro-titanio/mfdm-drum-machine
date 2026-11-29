@@ -137,9 +137,10 @@ namespace ParamIDs
     inline constexpr const char* mstDriveBlend  = "mst_drive_blend";
     inline constexpr const char* mstVolume      = "mst_volume";
 
-    // Clock / Sync
-    inline constexpr const char* syncMode       = "sync_mode";
+    // Clock / Sync / Global Transport
+    inline constexpr const char* hostSync       = "host_sync";
     inline constexpr const char* bpm            = "bpm";
+    inline constexpr const char* swing          = "swing";
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

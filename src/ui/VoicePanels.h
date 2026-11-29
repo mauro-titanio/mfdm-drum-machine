@@ -15,7 +15,7 @@ namespace volt10::ui
 class VoiceModulePanel : public juce::Component
 {
 public:
-    VoiceModulePanel(const juce::String& titleText, int numColumns, int voiceIdx = -1);
+    VoiceModulePanel(const juce::String& titleText, int numColumns, int voiceIdx = -1, bool alternateTint = false);
 
     void setCell(int col, int row, std::unique_ptr<juce::Component> comp);
     void setSelected(bool sel) { if (selected != sel) { selected = sel; repaint(); } }
@@ -37,6 +37,7 @@ private:
     juce::String title;
     int cols = 2;
     int voiceIndex = -1;
+    bool altBackground = false;
     bool selected = false;
     std::vector<CellEntry> cells;
 };
