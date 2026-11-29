@@ -174,6 +174,86 @@ bool runProcessorIntegrationTests(std::string& errOut)
         }
     }
 
+    // 5. Real pattern Auto-Gain & -0.5 dBFS Safety Limiter verification
+    //    (canonical factory presets: 01 - Industrial Drive & 11 - Acid House)
+    {
+        const auto tmpDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                .getChildFile("mfdm_master_autogain_test_" + juce::String(juce::Time::currentTimeMillis()));
+        presets::PresetManager factoryPm(tmpDir);
+        factoryPm.ensureFactoryPresetsExist();
+
+        auto renderPatternRmsAndPeak = [&](const juce::String& presetName,
+                                           float drive, float blend, float compGainDb,
+                                           float& outPeak) -> float
+        {
+            Volt10AudioProcessor proc;
+            proc.enableAllBuses();
+            proc.prepareToPlay(48000.0, 256);
+            factoryPm.loadPreset(presetName, proc.getAPVTS(), proc.getSequencerState());
+            proc.setHostSyncEnabled(false);
+
+            auto setP = [&](const char* id, float plain) {
+                if (auto* param = proc.getAPVTS().getParameter(id))
+                    param->setValueNotifyingHost(param->convertTo0to1(plain));
+            };
+            setP(ParamIDs::mstDrive, drive);
+            setP(ParamIDs::mstDriveBlend, blend);
+            setP(ParamIDs::mstCompGain, compGainDb);
+
+            proc.setPlaying(true);
+
+            juce::AudioBuffer<float> buf(12, 256);
+            double sumSq = 0.0;
+            outPeak = 0.0f;
+            constexpr int warmupBlks = 180; // ~0.96s settle
+            constexpr int measBlks   = 240; // ~1.28s
+            for (int b = 0; b < warmupBlks + measBlks; ++b)
+            {
+                juce::MidiBuffer midi;
+                proc.processBlock(buf, midi);
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float l = buf.getSample(0, i);
+                    const float r = buf.getSample(1, i);
+                    outPeak = std::max(outPeak, std::max(std::abs(l), std::abs(r)));
+                    if (b >= warmupBlks)
+                        sumSq += 0.5 * (static_cast<double>(l) * l + static_cast<double>(r) * r);
+                }
+            }
+            const double rms = std::sqrt(sumSq / static_cast<double>(measBlks * 256));
+            return static_cast<float>(20.0 * std::log10(std::max(1e-7, rms)));
+        };
+
+        for (const char* presetName : { "01 - Industrial Drive", "11 - Acid House" })
+        {
+            float peakDry = 0.0f, peakMidBlend = 0.0f, peakWet50 = 0.0f, peakWet100 = 0.0f, peakExtreme = 0.0f;
+            const float rmsDry      = renderPatternRmsAndPeak(presetName, 0.0f, 0.0f, 0.0f, peakDry);
+            const float rmsMidBlend = renderPatternRmsAndPeak(presetName, 0.8f, 0.5f, 0.0f, peakMidBlend);
+            const float rmsWet50    = renderPatternRmsAndPeak(presetName, 0.5f, 1.0f, 0.0f, peakWet50);
+            const float rmsWet100   = renderPatternRmsAndPeak(presetName, 1.0f, 1.0f, 0.0f, peakWet100);
+            (void)renderPatternRmsAndPeak(presetName, 1.0f, 1.0f, 40.0f, peakExtreme);
+
+            if (std::abs(rmsMidBlend - rmsDry) > 1.5f ||
+                std::abs(rmsWet50 - rmsDry) > 1.5f ||
+                std::abs(rmsWet100 - rmsDry) > 1.5f)
+            {
+                tmpDir.deleteRecursively();
+                errOut = std::string(presetName) + " pattern RMS drifted beyond ±1.5 dB (dry=" +
+                         std::to_string(rmsDry) + ", midBlend=" + std::to_string(rmsMidBlend) +
+                         ", wet50=" + std::to_string(rmsWet50) + ", wet100=" + std::to_string(rmsWet100) + ")";
+                return false;
+            }
+            if (peakExtreme > 0.945f)
+            {
+                tmpDir.deleteRecursively();
+                errOut = std::string(presetName) + " extreme stress exceeded -0.5 dBFS ceiling: " +
+                         std::to_string(peakExtreme);
+                return false;
+            }
+        }
+        tmpDir.deleteRecursively();
+    }
+
     return true;
 }
 

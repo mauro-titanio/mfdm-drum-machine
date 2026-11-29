@@ -473,38 +473,98 @@ bool runCymbalsTests(std::string& errOut)
 bool runMasterTests(std::string& errOut)
 {
     using namespace volt10::dsp;
-    MasterSection master;
-    master.prepare(48000.0, 512);
 
-    MasterParams p;
-    p.compThreshDb = -24.0f;
-    p.compRatio = 8.0f;
-    p.compGainDb = 40.0f; // Extreme +40 dB make-up gain stress test
-    p.compBlend = 1.0f;
-    p.compResponse = 0; // Fast
-    p.drive = 0.9f;
-    p.driveBlend = 0.8f;
-    p.volume = 0.9f;
-
-    float maxGr = 0.0f;
-    for (int i = 0; i < 4096; ++i)
+    // 1. Extreme stress test: +40 dB Comp Gain + 100% Drive + 100% Volume -> strict -0.5 dBFS ceiling
     {
-        float l = 0.75f * std::sin(kTwoPi * 120.0f * static_cast<float>(i) / 48000.0f);
-        float r = 0.75f * std::sin(kTwoPi * 180.0f * static_cast<float>(i) / 48000.0f);
-        master.processStereoSample(p, l, r);
-        if (!std::isfinite(l) || !std::isfinite(r) || std::abs(l) > 1.05f || std::abs(r) > 1.05f)
+        MasterSection master;
+        master.prepare(48000.0, 512);
+
+        MasterParams p;
+        p.compThreshDb = -24.0f;
+        p.compRatio = 8.0f;
+        p.compGainDb = 40.0f;
+        p.compBlend = 1.0f;
+        p.compResponse = 0; // Fast
+        p.drive = 1.0f;
+        p.driveBlend = 1.0f;
+        p.volume = 1.0f;
+
+        float maxGr = 0.0f;
+        float maxPeak = 0.0f;
+        for (int i = 0; i < 8192; ++i)
         {
-            errOut = "Master section blew up or produced NaN under +40 dB stress";
+            float l = 0.85f * std::sin(kTwoPi * 120.0f * static_cast<float>(i) / 48000.0f);
+            float r = 0.85f * std::sin(kTwoPi * 180.0f * static_cast<float>(i) / 48000.0f);
+            master.processStereoSample(p, l, r);
+            if (!std::isfinite(l) || !std::isfinite(r))
+            {
+                errOut = "Master section produced NaN under +40 dB stress";
+                return false;
+            }
+            maxPeak = std::max(maxPeak, std::max(std::abs(l), std::abs(r)));
+            maxGr = std::max(maxGr, master.getGainReductionDb());
+        }
+
+        if (maxPeak > 0.945f) // -0.5 dBFS = 0.94406
+        {
+            errOut = "Master safety limiter exceeded -0.5 dBFS ceiling: peak=" + std::to_string(maxPeak);
             return false;
         }
-        maxGr = std::max(maxGr, master.getGainReductionDb());
+        if (maxGr < 6.0f)
+        {
+            errOut = "Master compressor did not report expected gain reduction";
+            return false;
+        }
     }
 
-    if (maxGr < 6.0f)
+    // 2. Auto-Gain RMS stability across MASTER DRIVE (0%..100%) and BLEND (0%, 50%, 100%) within ±1.5 dB
     {
-        errOut = "Master compressor did not report expected gain reduction";
-        return false;
+        auto measureRmsDb = [](float drive, float blend) -> float
+        {
+            MasterSection m;
+            m.prepare(48000.0, 512);
+
+            MasterParams p;
+            p.compBlend = 0.0f;
+            p.drive = drive;
+            p.driveBlend = blend;
+            p.volume = 0.65f;
+
+            double sumSq = 0.0;
+            constexpr int warmup = 16000;
+            constexpr int measure = 24000;
+            for (int i = 0; i < warmup + measure; ++i)
+            {
+                const float t = static_cast<float>(i) / 48000.0f;
+                // Complex drum-like stereo test signal (~ -14 dBFS RMS)
+                const float env = 0.35f + 0.65f * std::exp(-std::fmod(t, 0.25f) * 14.0f);
+                float l = env * (0.22f * std::sin(kTwoPi * 68.0f * t) + 0.09f * std::sin(kTwoPi * 410.0f * t));
+                float r = env * (0.22f * std::sin(kTwoPi * 68.0f * t) + 0.09f * std::sin(kTwoPi * 520.0f * t));
+                m.processStereoSample(p, l, r);
+                if (i >= warmup)
+                    sumSq += 0.5 * (static_cast<double>(l) * l + static_cast<double>(r) * r);
+            }
+            const double rms = std::sqrt(sumSq / static_cast<double>(measure));
+            return static_cast<float>(20.0 * std::log10(std::max(1e-7, rms)));
+        };
+
+        const float dryDb = measureRmsDb(0.0f, 0.0f);
+        for (float drv : { 0.0f, 0.25f, 0.50f, 0.75f, 1.0f })
+        {
+            for (float bld : { 0.50f, 1.0f })
+            {
+                const float wetDb = measureRmsDb(drv, bld);
+                const float diffDb = wetDb - dryDb;
+                if (std::abs(diffDb) > 1.5f)
+                {
+                    errOut = "Master Drive auto-gain drifted " + std::to_string(diffDb) +
+                             " dB at drive=" + std::to_string(drv) + " blend=" + std::to_string(bld);
+                    return false;
+                }
+            }
+        }
     }
+
     return true;
 }
 
