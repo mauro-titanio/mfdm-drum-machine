@@ -10,6 +10,8 @@ export const SITE_CONFIG = {
   downloadUrl:
     import.meta.env.PUBLIC_DOWNLOAD_URL ||
     'https://github.com/mauro-titanio/mfdm-drum-machine/releases/download/v1.0.0/MFDM-Drum-Machine-macOS-v1.0.0.zip',
+  quickInstallCmd:
+    'curl -fsSL https://raw.githubusercontent.com/mauro-titanio/mfdm-drum-machine/main/install.sh | bash',
   archiveName: 'MFDM-Drum-Machine-macOS-v1.0.0.zip',
   license: 'MIT License',
 } as const;

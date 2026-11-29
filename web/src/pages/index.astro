@@ -76,21 +76,50 @@ const base = import.meta.env.BASE_URL.endsWith('/')
           <p class="hero-subtitle">{SITE_CONFIG.subtitle}</p>
 
           <div class="hero-actions">
-            <a href={SITE_CONFIG.downloadUrl} class="btn-primary">
+            <a href="#install" class="btn-primary">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+              </svg>
+              Quick Install (Recommended)
+            </a>
+            <a href={SITE_CONFIG.downloadUrl} class="btn-secondary">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" x2="12" y1="15" y2="3" />
               </svg>
-              Download for macOS — Free
+              Download ZIP — Free ({SITE_CONFIG.version})
             </a>
-            <a href="#install" class="btn-secondary">
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" x2="20" y1="19" y2="19" />
-              </svg>
-              Installation Guide
-            </a>
+          </div>
+
+          <div class="quick-install-box">
+            <div class="quick-install-head">
+              <span class="quick-install-title">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" x2="20" y1="19" y2="19" />
+                </svg>
+                Quick Install (Terminal — Recommended, bypasses macOS Gatekeeper)
+              </span>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy-target="hero-install-cmd"
+                data-copy-announcement="Quick Install command copied to clipboard."
+                aria-label="Copy Hero 1-line Quick Install command"
+              >
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                </svg>
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+            <pre class="quick-install-code"><code id="hero-install-cmd">{SITE_CONFIG.quickInstallCmd}</code></pre>
+            <p class="quick-install-hint">
+              Installs Standalone (<code>/Applications</code>), VST3 &amp; AU cleanly without browser quarantine. Prefer manual ZIP? Run <code>sudo xattr -cr "/Applications/MFDM - Drum Machine.app"</code> after extracting.
+            </p>
           </div>
 
           <ul class="badge-row" role="list">
@@ -347,19 +376,50 @@ const base = import.meta.env.BASE_URL.endsWith('/')
       <div class="container">
         <div class="section-header">
           <span class="section-kicker">macOS Quick Setup</span>
-          <h2>Install Standalone, VST3 &amp; AU in 3 Steps</h2>
+          <h2>Install Standalone, VST3 &amp; AU in Seconds</h2>
           <p class="section-lead">
-            One ZIP archive contains all three macOS builds ready for Ableton Live, Logic Pro, Reaper,
-            Bitwig Studio, or standalone jamming with Ableton Link.
+            Use the 1-line Terminal installer below (recommended — automatically installs all 3 formats and avoids
+            macOS browser quarantine), or download and install the ZIP archive manually.
           </p>
         </div>
+
+        <div class="quick-install-box quick-install-card">
+          <div class="quick-install-head">
+            <span class="quick-install-title">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+              </svg>
+              Quick Install (Terminal — Recommended, bypasses macOS Gatekeeper)
+            </span>
+            <button
+              type="button"
+              class="copy-btn"
+              data-copy-target="section-install-cmd"
+              data-copy-announcement="Quick Install Terminal command copied to clipboard."
+              aria-label="Copy Terminal Quick Install command"
+            >
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+              </svg>
+              <span class="copy-label">Copy command</span>
+            </button>
+          </div>
+          <pre class="quick-install-code"><code id="section-install-cmd">{SITE_CONFIG.quickInstallCmd}</code></pre>
+          <p class="quick-install-hint">
+            Downloads v1.0.0 via <code>curl</code>, installs <code>.app</code>, <code>.vst3</code> &amp; <code>.component</code>, clears quarantine flags, and applies a fresh ad-hoc signature for Apple Silicon &amp; Intel.
+          </p>
+        </div>
+
+        <div class="install-divider">Or Manual ZIP Installation</div>
 
         <ol class="install-steps">
           <li class="install-step">
             <span class="step-badge" aria-hidden="true">1</span>
             <h3>Download &amp; Unzip</h3>
             <p>
-              Download <code>{SITE_CONFIG.archiveName}</code> and double-click to extract the Standalone app,
+              Download <a href={SITE_CONFIG.downloadUrl} style="color: var(--amber);"><code>{SITE_CONFIG.archiveName}</code></a> and extract the Standalone app,
               VST3 plugin, Audio Unit component, and <code>INSTALL.txt</code>.
             </p>
           </li>
@@ -385,10 +445,9 @@ const base = import.meta.env.BASE_URL.endsWith('/')
 
           <li class="install-step">
             <span class="step-badge" aria-hidden="true">3</span>
-            <h3>Allow Unsigned Build (Gatekeeper)</h3>
+            <h3>Clear Browser Quarantine</h3>
             <p>
-              Run the Terminal command below once to clear macOS quarantine flags, then launch Standalone or
-              rescan plugins in your DAW.
+              If you downloaded the ZIP via a web browser, run <code>sudo xattr -cr "/Applications/MFDM - Drum Machine.app"</code> (or the full command below) once before launching.
             </p>
           </li>
         </ol>
@@ -400,13 +459,14 @@ const base = import.meta.env.BASE_URL.endsWith('/')
                 <polyline points="4 17 10 11 4 5" />
                 <line x1="12" x2="20" y1="19" y2="19" />
               </svg>
-              Terminal — macOS Gatekeeper Clearance
+              Manual ZIP — Clear macOS Gatekeeper Quarantine
             </span>
             <button
               type="button"
-              id="copy-gatekeeper"
               class="copy-btn"
-              aria-label="Copy Gatekeeper Terminal command"
+              data-copy-target="gatekeeper-command"
+              data-copy-announcement="Manual Gatekeeper xattr command copied to clipboard."
+              aria-label="Copy manual Gatekeeper xattr command"
             >
               <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
@@ -487,27 +547,35 @@ const base = import.meta.env.BASE_URL.endsWith('/')
       });
     });
 
-    // Copyable Gatekeeper command with accessible polite status announcement
-    const copyBtn = document.getElementById('copy-gatekeeper');
-    const cmdEl = document.getElementById('gatekeeper-command');
+    // Shared 1-click copy handler for all terminal command blocks
     const liveStatus = document.getElementById('live-status');
+    document.querySelectorAll<HTMLButtonElement>('.copy-btn[data-copy-target]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const targetId = btn.getAttribute('data-copy-target');
+        const targetEl = targetId ? document.getElementById(targetId) : null;
+        const text = targetEl?.textContent?.trim();
+        if (!text) return;
 
-    copyBtn?.addEventListener('click', async () => {
-      const text = cmdEl?.textContent?.trim();
-      if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        const label = copyBtn.querySelector('.copy-label');
-        copyBtn.setAttribute('data-copied', 'true');
-        if (label) label.textContent = 'Copied!';
-        if (liveStatus) liveStatus.textContent = 'Gatekeeper command copied to clipboard.';
-        window.setTimeout(() => {
-          copyBtn.removeAttribute('data-copied');
-          if (label) label.textContent = 'Copy command';
-        }, 2200);
-      } catch {
-        if (liveStatus) liveStatus.textContent = 'Unable to access clipboard. Please copy the command manually.';
-      }
+        const label = btn.querySelector('.copy-label');
+        const originalText = label?.textContent || 'Copy';
+        const announcement =
+          btn.getAttribute('data-copy-announcement') || 'Command copied to clipboard.';
+
+        try {
+          await navigator.clipboard.writeText(text);
+          btn.setAttribute('data-copied', 'true');
+          if (label) label.textContent = 'Copied!';
+          if (liveStatus) liveStatus.textContent = announcement;
+          window.setTimeout(() => {
+            btn.removeAttribute('data-copied');
+            if (label) label.textContent = originalText;
+          }, 2200);
+        } catch {
+          if (liveStatus) {
+            liveStatus.textContent = 'Unable to access clipboard. Please copy the command manually.';
+          }
+        }
+      });
     });
   </script>
 </Layout>
