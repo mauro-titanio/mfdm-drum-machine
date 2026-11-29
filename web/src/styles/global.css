@@ -310,6 +310,89 @@ body {
   margin-top: 4px;
 }
 
+.quick-install-box {
+  width: 100%;
+  max-width: 780px;
+  margin-top: 6px;
+  background: var(--bg-well);
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.quick-install-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
+  background: linear-gradient(90deg, rgba(245, 184, 0, 0.14), rgba(21, 24, 30, 0.95) 65%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.quick-install-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--amber);
+}
+
+.quick-install-code {
+  margin: 0;
+  padding: 13px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.quick-install-hint {
+  margin: 0;
+  padding: 8px 16px 11px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  border-top: 1px solid rgba(40, 44, 54, 0.65);
+}
+
+.quick-install-hint code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.install-divider {
+  margin: 26px 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.install-divider::before,
+.install-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.quick-install-card {
+  margin-bottom: 8px;
+  max-width: none;
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;
