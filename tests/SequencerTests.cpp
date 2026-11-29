@@ -2,8 +2,9 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include "sequencer/SequencerEngine.h"
-#include "sequencer/PatternStorage.h"
+#include "sequencer/GridSequencerEngine.h"
+#include "presets/PresetManager.h"
+#include "PluginProcessor.h"
 
 namespace volt10::tests
 {
@@ -12,212 +13,308 @@ bool runSequencerTests(std::string& errOut)
 {
     using namespace volt10::seq;
 
-    // 1. Play directions (FWD, BWD, PP, PP2, RND)
+    // 1. Odd Polyrhythm (Track 0 len=7, Track 1 len=16), Ratchet 4x, Accent, Velocity, Independent Playheads
     {
-        std::vector<int> fwd, bwd, pp, pp2;
-        for (int i = 0; i < 8; ++i)
-        {
-            fwd.push_back(SequencerEngine::mapLogicalStep(i, 4, PlayDirection::FWD, 1));
-            bwd.push_back(SequencerEngine::mapLogicalStep(i, 4, PlayDirection::BWD, 1));
-            pp.push_back(SequencerEngine::mapLogicalStep(i, 4, PlayDirection::PP, 1));
-            pp2.push_back(SequencerEngine::mapLogicalStep(i, 4, PlayDirection::PP2, 1));
-        }
-        const std::vector<int> expFwd = { 0, 1, 2, 3, 0, 1, 2, 3 };
-        const std::vector<int> expBwd = { 3, 2, 1, 0, 3, 2, 1, 0 };
-        const std::vector<int> expPp  = { 0, 1, 2, 3, 2, 1, 0, 1 };
-        const std::vector<int> expPp2 = { 0, 1, 2, 3, 3, 2, 1, 0 };
-        if (fwd != expFwd || bwd != expBwd || pp != expPp || pp2 != expPp2)
-        {
-            errOut = "PlayDirection step mapping mismatch";
-            return false;
-        }
-    }
+        GridSequencerState state;
+        GridSequencerEngine eng;
 
-    // 2. Odds & Inverted Odds (1/3 = code 6)
-    {
-        dsp::FastRandom rng(42);
-        const bool norm0 = SequencerEngine::evaluateOddsProb(6, 0, false, rng);
-        const bool norm1 = SequencerEngine::evaluateOddsProb(6, 1, false, rng);
-        const bool norm2 = SequencerEngine::evaluateOddsProb(6, 2, false, rng);
-        const bool inv0  = SequencerEngine::evaluateOddsProb(6, 0, true, rng);
-        const bool inv1  = SequencerEngine::evaluateOddsProb(6, 1, true, rng);
-        const bool inv2  = SequencerEngine::evaluateOddsProb(6, 2, true, rng);
-        if (!(norm0 && !norm1 && !norm2 && !inv0 && !inv1 && inv2))
-        {
-            errOut = "Odds / Inverted Odds 1/3 failed";
-            return false;
-        }
-    }
+        state.setTrackLength(0, 7);  // Odd length 7
+        state.setTrackLength(1, 16); // Standard length 16
 
-    // 3. Polyrhythm (BD1 len=3, Snare len=4), Ratchet=4, uTIME (-25% and +25%), Shuffle, Mute/Solo
-    {
-        SequencerEngine eng;
-        BankData bank{};
-        auto& pat = bank.patterns[0];
-        pat.masterLength = 16;
+        // Track 0: step 0 active, accented, 100% prob, 4x ratchet, vel 0.90
+        state.setStep(0, 0, { true, true, 100, 4, 0.90f });
+        // Track 1: step 0 active, non-accented, 100% prob, 1x ratchet, soft vel 0.25
+        state.setStep(1, 0, { true, false, 100, 1, 0.25f });
 
-        // Track 0 (BD1): length 3, step 0 active with ratchet 4
-        pat.tracks[0].length = 3;
-        pat.tracks[0].steps[0].active = true;
-        pat.tracks[0].steps[0].accented = true;
-        pat.tracks[0].steps[0].ratchet = 4;
-
-        // Track 1 (BD2): length 4, step 2 active with uTIME = -30%
-        pat.tracks[1].length = 4;
-        pat.tracks[1].steps[2].active = true;
-        pat.tracks[1].steps[2].microTiming = -30;
-
-        eng.loadBankSnapshot(bank, 0, pat);
-
-        int bd1Hits = 0;
-        int bd2Hits = 0;
-        double ppq = 0.0;
-        // Simulate 16 sixteenth steps = 4.0 quarter notes in 128-sample blocks at 120 BPM (48kHz)
-        // 1 beat = 0.5s = 24000 samples -> 4 beats = 96000 samples = 750 blocks of 128
-        const double ppqPerBlock = 128.0 / 24000.0;
-        for (int b = 0; b < 750; ++b)
-        {
-            eng.processBlock(ppq, ppq + ppqPerBlock, 128, true, b == 0, [&](const TriggerEvent& ev) {
-                if (ev.voiceIndex == 0) ++bd1Hits;
-                if (ev.voiceIndex == 1) ++bd2Hits;
-            });
-            ppq += ppqPerBlock;
-        }
-        // In 16 steps: len 3 hits step 0 at n = 0, 3, 6, 9, 12, 15 (6 times * 4 ratchets = 24 hits)
-        // Track 1 (len 4): step 2 hits at n = 2, 6, 10, 14 (4 hits; shifted -0.3 -> 1.7, 5.7, 9.7, 13.7, all in [0,16))
-        if (bd1Hits != 24)
-        {
-            errOut = "Expected 24 BD1 polyrhythm+ratchet hits, got " + std::to_string(bd1Hits);
-            return false;
-        }
-        if (bd2Hits != 4)
-        {
-            errOut = "Expected 4 BD2 negative-uTIME hits, got " + std::to_string(bd2Hits);
-            return false;
-        }
-    }
-
-    // 4. Song Mode with STOP sentinel
-    {
-        SequencerEngine eng;
-        BankData bank{};
-        bank.patterns[0].masterLength = 4;
-        bank.patterns[0].tracks[0].steps[0].active = true;
-        bank.patterns[1].masterLength = 4;
-        bank.patterns[1].tracks[1].steps[0].active = true;
-
-        SongData song{};
-        song.bankIndex = 0;
-        song.parts[0] = { 0, 1, true };
-        song.parts[1] = { 1, 1, true };
-        song.parts[2] = { kSongStopPattern, 1, true };
-
-        eng.loadBankSnapshot(bank, 0, bank.patterns[0]);
-        eng.loadSongSnapshot(song, true);
-
+        int t0Hits = 0, t0Accents = 0;
+        int t1Hits = 0, t1Accents = 0;
+        float t0Vel = 0.0f, t1Vel = 0.0f;
         double ppq = 0.0;
         const double ppqPerBlock = 128.0 / 24000.0;
-        int pat0Hits = 0, pat1Hits = 0;
-        for (int b = 0; b < 600; ++b)
+        const int blocks = static_cast<int>(std::floor(7.0 / ppqPerBlock));
+        for (int b = 0; b < blocks; ++b)
         {
-            eng.processBlock(ppq, ppq + ppqPerBlock, 128, true, b == 0, [&](const TriggerEvent& ev) {
-                if (ev.voiceIndex == 0) ++pat0Hits;
-                if (ev.voiceIndex == 1) ++pat1Hits;
+            eng.processBlock(state, ppq, ppq + ppqPerBlock, 128, true, b == 0, 0.0f,
+                             [&](const TriggerEvent& ev)
+            {
+                if (ev.voiceIndex == 0) { ++t0Hits; if (ev.accented) ++t0Accents; t0Vel = ev.velocity; }
+                if (ev.voiceIndex == 1) { ++t1Hits; if (ev.accented) ++t1Accents; t1Vel = ev.velocity; }
             });
             ppq += ppqPerBlock;
         }
 
-        if (!eng.isSongStopped() || pat0Hits < 1 || pat1Hits < 1)
+        if (t0Hits != 16 || t0Accents != 16)
         {
-            errOut = "Song mode did not advance patterns and terminate on STOP";
+            errOut = "Polyrhythm len=7 + ratchet=4 expected 16 accented hits, got " + std::to_string(t0Hits);
+            return false;
+        }
+        if (t1Hits != 2 || t1Accents != 0)
+        {
+            errOut = "Polyrhythm len=16 expected 2 non-accented hits, got " + std::to_string(t1Hits);
+            return false;
+        }
+        if (!(t1Vel > 0.15f && t1Vel < 0.30f && t0Vel > 0.95f))
+        {
+            errOut = "Per-step velocity dynamics did not scale triggers as expected (" +
+                     std::to_string(t1Vel) + " vs " + std::to_string(t0Vel) + ")";
+            return false;
+        }
+        if (state.getPlayheadStep(0) < 0 || state.getPlayheadStep(1) < 0 ||
+            state.getPlayheadStep(0) == state.getPlayheadStep(1))
+        {
+            errOut = "Independent per-row playheads did not diverge for 7 vs 16 lengths";
+            return false;
+        }
+
+        // 1b. Live RESET while playing resyncs all diverged polyrhythmic tracks to step 0 simultaneously
+        state.requestReset();
+        int resetStep0Hits = 0;
+        eng.processBlock(state, ppq, ppq + ppqPerBlock, 128, true, false, 0.0f,
+                         [&](const TriggerEvent& ev) { if (ev.voiceIndex == 0 || ev.voiceIndex == 1) ++resetStep0Hits; });
+        if (state.getPlayheadStep(0) != 0 || state.getPlayheadStep(1) != 0 || resetStep0Hits < 2)
+        {
+            errOut = "Live RESET did not resync all polyrhythmic tracks to step 0 simultaneously";
+            return false;
+        }
+
+        // 1c. Immediate playhead wrap when track length is shortened below current playhead
+        state.setPlayheadStep(1, 13);
+        state.setTrackLength(1, 5);
+        if (state.getPlayheadStep(1) >= 5 || state.getTrackLength(1) != 5)
+        {
+            errOut = "Shortening STEPS length did not immediately wrap playhead within [0, newLen-1]";
             return false;
         }
     }
 
-    // 5. Live ROLL mode (1/16)
+    // 2. Probability (50% over 100 steps)
     {
-        SequencerEngine eng;
-        BankData bank{};
-        eng.loadBankSnapshot(bank, 0, bank.patterns[0]);
+        GridSequencerState state;
+        GridSequencerEngine eng;
+        state.setTrackLength(2, 16);
+        for (int s = 0; s < 16; ++s)
+            state.setStep(2, s, { true, false, 50, 1, 0.80f });
 
-        SeqCommand rollCmd;
-        rollCmd.type = SeqCommand::Type::SetRollState;
-        rollCmd.mask = static_cast<uint16_t>(1u << 3); // Snare
-        rollCmd.arg1 = static_cast<uint8_t>(RollRate::Sixteenth);
-        eng.pushCommand(rollCmd);
-
-        int snareRolls = 0;
+        int hits = 0;
         double ppq = 0.0;
-        const double ppqPerBlock = 128.0 / 24000.0;
-        for (int b = 0; b < 375; ++b) // 2 beats = 8 sixteenth rolls
+        const double ppqPerBlock = 256.0 / 24000.0;
+        const int blocks = static_cast<int>(std::round(25.0 / ppqPerBlock));
+        for (int b = 0; b < blocks; ++b)
         {
-            eng.processBlock(ppq, ppq + ppqPerBlock, 128, true, b == 0, [&](const TriggerEvent& ev) {
-                if (ev.voiceIndex == 3) ++snareRolls;
-            });
+            eng.processBlock(state, ppq, ppq + ppqPerBlock, 256, true, b == 0, 0.0f,
+                             [&](const TriggerEvent& ev) { if (ev.voiceIndex == 2) ++hits; });
             ppq += ppqPerBlock;
         }
-        if (snareRolls < 7 || snareRolls > 9)
+        if (hits < 25 || hits > 75)
         {
-            errOut = "Live ROLL 1/16 trigger count unexpected: " + std::to_string(snareRolls);
+            errOut = "Probability 50% hit count outside expected statistical range: " + std::to_string(hits);
             return false;
         }
+    }
+
+    // 3. Global Swing shifts odd steps later than straight grid
+    {
+        auto measureStep1Sample = [](float swingPct) -> int
+        {
+            GridSequencerState state;
+            GridSequencerEngine eng;
+            state.setTrackLength(3, 16);
+            state.setStep(3, 1, { true, false, 100, 1, 0.80f });
+
+            double ppq = 0.0;
+            const double ppqPerBlock = 64.0 / 24000.0;
+            int triggerSample = -1;
+            for (int b = 0; b < 300; ++b)
+            {
+                eng.processBlock(state, ppq, ppq + ppqPerBlock, 64, true, b == 0, swingPct,
+                                 [&](const TriggerEvent& ev)
+                {
+                    if (ev.voiceIndex == 3 && triggerSample < 0)
+                        triggerSample = b * 64 + ev.sampleOffset;
+                });
+                ppq += ppqPerBlock;
+            }
+            return triggerSample;
+        };
+
+        const int s0  = measureStep1Sample(0.0f);
+        const int s50 = measureStep1Sample(50.0f);
+        if (s0 <= 0 || s50 <= s0 + 500)
+        {
+            errOut = "Global Swing did not delay odd 16th step as expected";
+            return false;
+        }
+    }
+
+    // 4. Mute, Solo & Manual audition trigger when stopped
+    {
+        GridSequencerState state;
+        GridSequencerEngine eng;
+        state.requestManualTrigger(5);
+        int manualHits = 0;
+        eng.processBlock(state, 0.0, 0.0, 128, false, false, 0.0f,
+                         [&](const TriggerEvent& ev) { if (ev.voiceIndex == 5) ++manualHits; });
+        if (manualHits != 1)
+        {
+            errOut = "Manual voice audition trigger did not fire when stopped";
+            return false;
+        }
+
+        state.toggleMute(0);
+        if (state.isTrackAudible(0)) { errOut = "Mute failed"; return false; }
+        state.toggleSolo(0);
+        if (!state.isTrackAudible(0) || state.isTrackAudible(1)) { errOut = "Solo failed"; return false; }
     }
 
     return true;
 }
 
-bool runStorageTests(std::string& errOut)
+bool runPresetTests(std::string& errOut)
 {
-    using namespace volt10::seq;
-    SequencerMemory orig{};
-    populateFactoryDemoPattern(orig);
-    orig.activeBank = 3;
-    orig.activePattern = 7;
-    orig.banks[3].bpm = 138.5f;
-    orig.banks[3].patterns[7].masterLength = 48;
-    orig.banks[3].patterns[7].tracks[4].length = 37;
-    orig.banks[3].patterns[7].tracks[4].scale = ScaleDivision::Div3_2;
-    orig.banks[3].patterns[7].tracks[4].direction = PlayDirection::PP2;
-    orig.banks[3].patterns[7].tracks[4].shuffle = 9;
-    orig.banks[3].patterns[7].tracks[4].steps[36] = { true, false, 6, 9, -42 };
-    orig.songs[2].bankIndex = 3;
-    orig.songs[2].parts[0] = { 7, 4, true };
-    orig.songs[2].parts[1] = { kSongStopPattern, 1, true };
-    orig.config.invertedOdds = true;
-    orig.config.globalAccentTwoStep = true;
+    using namespace volt10;
 
-    auto tmpFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                       .getChildFile("volt10_backup_test.json");
-    if (!PatternStorage::saveBackupToFile(orig, tmpFile))
+    auto tmpDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                      .getChildFile("mfdm_test_presets");
+    tmpDir.deleteRecursively();
+
+    presets::PresetManager pm(tmpDir);
+    pm.ensureFactoryPresetsExist();
+    const auto factoryList = pm.listPresetNames();
+    if (factoryList.size() != 14 || factoryList[0] != "00 - Init" || factoryList[13] != "13 - Berlin Dub")
     {
-        errOut = "Failed to save JSON backup";
+        tmpDir.deleteRecursively();
+        errOut = "Expected 14 factory presets (00 - Init .. 13 - Berlin Dub), found count=" + std::to_string(factoryList.size());
         return false;
     }
 
-    SequencerMemory restored{};
-    const bool ok = PatternStorage::loadBackupFromFile(tmpFile, restored);
-    tmpFile.deleteFile();
-    if (!ok)
+    // Verify every single one of the 14 factory presets loads cleanly without error or clipping
+    Volt10AudioProcessor proc;
+    proc.enableAllBuses();
+    proc.prepareToPlay(48000.0, 256);
+    proc.setHostSyncEnabled(false);
+
+    for (const auto& name : factoryList)
     {
-        errOut = "Failed to load JSON backup";
+        if (!pm.loadPreset(name, proc.getAPVTS(), proc.getSequencerState()))
+        {
+            tmpDir.deleteRecursively();
+            errOut = "Failed to load factory preset: " + name.toStdString();
+            return false;
+        }
+        // Check signature attributes of key famous presets
+        if (name == "04 - Blue Monday" && (std::abs(proc.getBpmValue() - 130.0f) > 0.2f || proc.getSequencerState().getTrackLength(0) != 32))
+        {
+            tmpDir.deleteRecursively();
+            errOut = "04 - Blue Monday BPM/length mismatch";
+            return false;
+        }
+        if (name == "13 - Berlin Dub" && (proc.getSequencerState().getTrackLength(VoiceMachine) != 11 || proc.getSequencerState().getTrackLength(VoiceRimshot) != 7))
+        {
+            tmpDir.deleteRecursively();
+            errOut = "13 - Berlin Dub polyrhythmic lengths mismatch";
+            return false;
+        }
+    }
+
+    // Verify ensureFactoryPresetsExist does NOT overwrite user-modified preset files
+    {
+        const auto userModFile = tmpDir.getChildFile("04 - Blue Monday.json");
+        userModFile.replaceWithText("{\"format\":\"MFDM-PRESET\",\"name\":\"USER_CUSTOM\"}");
+        pm.ensureFactoryPresetsExist();
+        if (!userModFile.loadFileAsString().contains("USER_CUSTOM"))
+        {
+            tmpDir.deleteRecursively();
+            errOut = "ensureFactoryPresetsExist overwrote an existing user-modified preset";
+            return false;
+        }
+    }
+
+    // Full save -> mutate -> reload -> verify synth + velocity + sequencer restoration -> load 00 - Init -> delete
+    proc.setBpmValue(137.5f);
+    proc.setSwingValue(42.0f);
+    if (auto* p = proc.getAPVTS().getParameter(ParamIDs::bd1Pitch))
+        p->setValueNotifyingHost(0.77f);
+    if (auto* p = proc.getAPVTS().getParameter(ParamIDs::mstDrive))
+        p->setValueNotifyingHost(0.88f);
+
+    proc.getSequencerState().clearAll();
+    proc.getSequencerState().setTrackLength(2, 7);
+    proc.getSequencerState().setStep(2, 5, { true, true, 65, 5, 0.37f });
+    proc.getSequencerState().setTrackLength(5, 13);
+    proc.getSequencerState().setStep(5, 11, { true, false, 80, 3, 0.92f });
+    proc.getSequencerState().toggleMute(4);
+
+    if (!pm.savePreset("Unit Test Kit", proc.getAPVTS(), proc.getSequencerState()))
+    {
+        tmpDir.deleteRecursively();
+        errOut = "Failed to save preset JSON";
         return false;
     }
 
-    const auto& tr = restored.banks[3].patterns[7].tracks[4];
-    const auto& st = tr.steps[36];
-    if (restored.activeBank != 3 || restored.activePattern != 7 ||
-        std::abs(restored.banks[3].bpm - 138.5f) > 0.01f ||
-        restored.banks[3].patterns[7].masterLength != 48 ||
-        tr.length != 37 || tr.scale != ScaleDivision::Div3_2 ||
-        tr.direction != PlayDirection::PP2 || tr.shuffle != 9 ||
-        !st.active || st.accented || st.ratchet != 6 || st.oddsProb != 9 || st.microTiming != -42 ||
-        restored.songs[2].parts[0].repeats != 4 || restored.songs[2].parts[1].patternIndex != kSongStopPattern ||
-        !restored.config.invertedOdds || !restored.config.globalAccentTwoStep)
+    // Load "00 - Init" and verify complete clean reset!
+    if (!pm.loadPreset("00 - Init", proc.getAPVTS(), proc.getSequencerState()))
     {
-        errOut = "JSON round-trip data mismatch";
+        tmpDir.deleteRecursively();
+        errOut = "Failed to load '00 - Init'";
         return false;
     }
 
+    const float initBd1Pitch = proc.getAPVTS().getRawParameterValue(ParamIDs::bd1Pitch)->load();
+    bool anyActiveAfterInit = false;
+    bool allLen16 = true;
+    for (int t = 0; t < kNumVoices; ++t)
+    {
+        if (proc.getSequencerState().getTrackLength(t) != 16) allLen16 = false;
+        for (int s = 0; s < seq::kGridMaxSteps; ++s)
+            if (proc.getSequencerState().getStep(t, s).active) anyActiveAfterInit = true;
+    }
+    if (anyActiveAfterInit || !allLen16 ||
+        std::abs(proc.getBpmValue() - 120.0f) > 0.1f ||
+        std::abs(proc.getSwingValue() - 0.0f) > 0.1f ||
+        proc.getSequencerState().getMuteMask() != 0 ||
+        proc.getSequencerState().getSoloMask() != 0 ||
+        std::abs(initBd1Pitch - 0.30f) > 0.02f)
+    {
+        tmpDir.deleteRecursively();
+        errOut = "'00 - Init' did not cleanly reset sequencer and synth defaults";
+        return false;
+    }
+
+    // Reload saved "Unit Test Kit" and verify exact restoration including velocity!
+    if (!pm.loadPreset("Unit Test Kit", proc.getAPVTS(), proc.getSequencerState()))
+    {
+        tmpDir.deleteRecursively();
+        errOut = "Failed to reload saved preset";
+        return false;
+    }
+
+    const auto st2 = proc.getSequencerState().getStep(2, 5);
+    const auto st5 = proc.getSequencerState().getStep(5, 11);
+    const float bd1P = proc.getAPVTS().getRawParameterValue(ParamIDs::bd1Pitch)->load();
+    const float drv  = proc.getAPVTS().getRawParameterValue(ParamIDs::mstDrive)->load();
+
+    if (std::abs(proc.getBpmValue() - 137.5f) > 0.2f ||
+        std::abs(proc.getSwingValue() - 42.0f) > 0.5f ||
+        std::abs(bd1P - 0.77f) > 0.02f ||
+        std::abs(drv - 0.88f) > 0.02f ||
+        proc.getSequencerState().getTrackLength(2) != 7 ||
+        !st2.active || !st2.accent || st2.probability != 65 || st2.ratchet != 5 || std::abs(st2.velocity - 0.37f) > 0.02f ||
+        proc.getSequencerState().getTrackLength(5) != 13 ||
+        !st5.active || st5.accent || st5.probability != 80 || st5.ratchet != 3 || std::abs(st5.velocity - 0.92f) > 0.02f)
+    {
+        tmpDir.deleteRecursively();
+        errOut = "Reloaded preset state mismatch (synth, velocity, or sequencer parameters)";
+        return false;
+    }
+
+    if (!pm.deletePreset("Unit Test Kit"))
+    {
+        tmpDir.deleteRecursively();
+        errOut = "Failed to delete preset";
+        return false;
+    }
+
+    tmpDir.deleteRecursively();
     return true;
 }
 

@@ -129,11 +129,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addNorm(mstDriveBlend, "Master Drive Blend", 0.25f);
     addNorm(mstVolume,     "Master Volume",      0.80f);
 
-    // Sync & Global BPM
-    addChoice(syncMode, "Sync Mode", { "Host", "Internal", "Link", "MIDI" }, 0);
+    // Sync & Global Transport
+    addBool(hostSync, "Host Sync", true);
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ bpm, 1 }, "BPM",
         juce::NormalisableRange<float>(30.0f, 300.0f, 0.1f), 120.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ swing, 1 }, "Swing",
+        juce::NormalisableRange<float>(0.0f, 75.0f, 0.5f), 0.0f));
 
     return { params.begin(), params.end() };
 }

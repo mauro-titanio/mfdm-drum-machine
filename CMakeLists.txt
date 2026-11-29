@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(VOLT-10 VERSION 1.0.0 LANGUAGES C CXX)
+project(MFDM VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,30 +40,32 @@ include(${ableton_link_SOURCE_DIR}/cmake_include/ConfigureAbletonLink.cmake)
 ConfigureAbletonLink(${ableton_link_SOURCE_DIR})
 
 # ------------------------------------------------------------------------------
-# VOLT-10 Core Plugin Target (VST3 + AU + Standalone from one codebase)
+# MFDM - Drum Machine Plugin Target (VST3 + AU + Standalone from one codebase)
 # ------------------------------------------------------------------------------
-juce_add_plugin(VOLT10
-    PRODUCT_NAME "VOLT-10"
-    COMPANY_NAME "VOLT Audio"
-    COMPANY_WEBSITE "https://voltaudio.local"
-    BUNDLE_ID "com.voltaudio.volt10"
+juce_add_plugin(MFDM
+    PRODUCT_NAME "MFDM - Drum Machine"
+    COMPANY_NAME "MFDM Audio"
+    COMPANY_WEBSITE "https://mfdmaudio.local"
+    BUNDLE_ID "com.mfdm.drummachine"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    PLUGIN_MANUFACTURER_CODE Volt
-    PLUGIN_CODE Vl10
+    PLUGIN_MANUFACTURER_CODE Mfdm
+    PLUGIN_CODE MFDM
     FORMATS AU VST3 Standalone
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     VST3_CATEGORIES Instrument Drum
     MICROPHONE_PERMISSION_ENABLED FALSE
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon_1024.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon_256.png"
 )
 
-juce_generate_juce_header(VOLT10)
+juce_generate_juce_header(MFDM)
 
-set(VOLT10_DSP_SOURCES
+set(MFDM_DSP_SOURCES
     src/dsp/BassDrum1Voice.cpp
     src/dsp/BassDrum2Voice.cpp
     src/dsp/MachineVoice.cpp
@@ -76,42 +78,42 @@ set(VOLT10_DSP_SOURCES
     src/dsp/MasterSection.cpp
 )
 
-set(VOLT10_SEQ_SOURCES
-    src/sequencer/SequencerEngine.cpp
-    src/sequencer/PatternStorage.cpp
+set(MFDM_SEQ_SOURCES
+    src/sequencer/GridSequencerEngine.cpp
+    src/presets/PresetManager.cpp
 )
 
-set(VOLT10_SYNC_SOURCES
+set(MFDM_SYNC_SOURCES
     src/sync/LinkBridge.cpp
     src/sync/MidiClockHandler.cpp
     src/sync/ClockEngine.cpp
 )
 
-set(VOLT10_UI_SOURCES
+set(MFDM_UI_SOURCES
     src/ui/VoltLookAndFeel.cpp
     src/ui/CustomControls.cpp
     src/ui/VoicePanels.cpp
-    src/ui/ControlBarPanel.cpp
-    src/ui/StepRowPanel.cpp
+    src/ui/TopBarComponent.cpp
+    src/ui/DrumGridPanel.cpp
 )
 
-set(VOLT10_CORE_SOURCES
+set(MFDM_CORE_SOURCES
     src/Parameters.cpp
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    ${VOLT10_DSP_SOURCES}
-    ${VOLT10_SEQ_SOURCES}
-    ${VOLT10_SYNC_SOURCES}
-    ${VOLT10_UI_SOURCES}
+    ${MFDM_DSP_SOURCES}
+    ${MFDM_SEQ_SOURCES}
+    ${MFDM_SYNC_SOURCES}
+    ${MFDM_UI_SOURCES}
 )
 
-target_sources(VOLT10 PRIVATE ${VOLT10_CORE_SOURCES})
+target_sources(MFDM PRIVATE ${MFDM_CORE_SOURCES})
 
-target_include_directories(VOLT10 PRIVATE
+target_include_directories(MFDM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_compile_definitions(VOLT10 PUBLIC
+target_compile_definitions(MFDM PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -121,11 +123,11 @@ target_compile_definitions(VOLT10 PUBLIC
     VOLT10_HAS_ABLETON_LINK=1
 )
 
-target_compile_options(VOLT10 PRIVATE
+target_compile_options(MFDM PRIVATE
     $<$<CXX_COMPILER_ID:AppleClang,Clang>:-Wall -Wextra -Wno-unused-parameter -Wno-switch-enum>
 )
 
-target_link_libraries(VOLT10
+target_link_libraries(MFDM
     PRIVATE
         juce::juce_audio_utils
         juce::juce_audio_processors
@@ -139,10 +141,8 @@ target_link_libraries(VOLT10
         juce::juce_recommended_warning_flags
 )
 
-# Ensure Standalone target knows it is Standalone at runtime via JUCE wrapperType
-# and links CoreAudio/CoreMIDI/Foundation cleanly on macOS.
-if(APPLE AND TARGET VOLT10_Standalone)
-    target_compile_definitions(VOLT10_Standalone PRIVATE VOLT10_IS_STANDALONE_TARGET=1)
+if(APPLE AND TARGET MFDM_Standalone)
+    target_compile_definitions(MFDM_Standalone PRIVATE MFDM_IS_STANDALONE_TARGET=1)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -150,7 +150,7 @@ endif()
 # ------------------------------------------------------------------------------
 enable_testing()
 
-add_executable(Volt10Tests
+add_executable(MfdmTests
     tests/TestMain.cpp
     tests/DspTests.cpp
     tests/SequencerTests.cpp
@@ -159,24 +159,24 @@ add_executable(Volt10Tests
     src/Parameters.cpp
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    ${VOLT10_DSP_SOURCES}
-    ${VOLT10_SEQ_SOURCES}
-    ${VOLT10_SYNC_SOURCES}
-    ${VOLT10_UI_SOURCES}
+    ${MFDM_DSP_SOURCES}
+    ${MFDM_SEQ_SOURCES}
+    ${MFDM_SYNC_SOURCES}
+    ${MFDM_UI_SOURCES}
 )
 
-target_include_directories(Volt10Tests PRIVATE
+target_include_directories(MfdmTests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_compile_definitions(Volt10Tests PRIVATE
+target_compile_definitions(MfdmTests PRIVATE
     JUCE_STANDALONE_APPLICATION=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     VOLT10_HAS_ABLETON_LINK=1
 )
 
-target_link_libraries(Volt10Tests PRIVATE
+target_link_libraries(MfdmTests PRIVATE
     juce::juce_core
     juce::juce_audio_basics
     juce::juce_audio_devices
@@ -188,18 +188,18 @@ target_link_libraries(Volt10Tests PRIVATE
     Ableton::Link
 )
 
-add_test(NAME DspUtils COMMAND Volt10Tests DspUtils)
-add_test(NAME BD1 COMMAND Volt10Tests BD1)
-add_test(NAME BD2 COMMAND Volt10Tests BD2)
-add_test(NAME Machine COMMAND Volt10Tests Machine)
-add_test(NAME Snare COMMAND Volt10Tests Snare)
-add_test(NAME Clap COMMAND Volt10Tests Clap)
-add_test(NAME Rimshot COMMAND Volt10Tests Rimshot)
-add_test(NAME HiHats COMMAND Volt10Tests HiHats)
-add_test(NAME Cymbals COMMAND Volt10Tests Cymbals)
-add_test(NAME Master COMMAND Volt10Tests Master)
-add_test(NAME Sequencer COMMAND Volt10Tests Sequencer)
-add_test(NAME Storage COMMAND Volt10Tests Storage)
-add_test(NAME Sync COMMAND Volt10Tests Sync)
-add_test(NAME ProcessorIntegration COMMAND Volt10Tests ProcessorIntegration)
-add_test(NAME Volt10AllTests COMMAND Volt10Tests)
+add_test(NAME DspUtils COMMAND MfdmTests DspUtils)
+add_test(NAME BD1 COMMAND MfdmTests BD1)
+add_test(NAME BD2 COMMAND MfdmTests BD2)
+add_test(NAME Machine COMMAND MfdmTests Machine)
+add_test(NAME Snare COMMAND MfdmTests Snare)
+add_test(NAME Clap COMMAND MfdmTests Clap)
+add_test(NAME Rimshot COMMAND MfdmTests Rimshot)
+add_test(NAME HiHats COMMAND MfdmTests HiHats)
+add_test(NAME Cymbals COMMAND MfdmTests Cymbals)
+add_test(NAME Master COMMAND MfdmTests Master)
+add_test(NAME Sequencer COMMAND MfdmTests Sequencer)
+add_test(NAME Presets COMMAND MfdmTests Presets)
+add_test(NAME Sync COMMAND MfdmTests Sync)
+add_test(NAME ProcessorIntegration COMMAND MfdmTests ProcessorIntegration)
+add_test(NAME MfdmAllTests COMMAND MfdmTests)

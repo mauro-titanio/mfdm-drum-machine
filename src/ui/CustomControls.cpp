@@ -6,14 +6,38 @@ namespace volt10::ui
 {
 
 // =============================================================================
-// VoltKnob
+// VoltKnob (Compact label+knob unit with live formatted unit readout)
 // =============================================================================
+namespace
+{
+juce::String formatHz(double hz)
+{
+    if (hz >= 1000.0)
+        return juce::String(hz / 1000.0, 1) + " kHz";
+    return juce::String(static_cast<int>(std::lround(hz))) + " Hz";
+}
+
+juce::String formatMs(double ms)
+{
+    if (ms >= 1000.0)
+        return juce::String(ms / 1000.0, 2) + " s";
+    return juce::String(static_cast<int>(std::lround(ms))) + " ms";
+}
+
+double expScale(double n, double lo, double hi) noexcept
+{
+    const double c = std::clamp(n, 0.0, 1.0);
+    return lo * std::pow(hi / lo, c);
+}
+} // namespace
+
 VoltKnob::VoltKnob(juce::AudioProcessorValueTreeState& apvts,
                    const juce::String& paramId,
                    const juce::String& labelText,
                    bool silverCap,
-                   bool bipolar)
-    : label(labelText)
+                   bool bipolar,
+                   bool levelHighlight)
+    : parameterId(paramId), label(labelText), isLevelStyle(levelHighlight)
 {
     slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
     slider.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
@@ -21,46 +45,156 @@ VoltKnob::VoltKnob(juce::AudioProcessorValueTreeState& apvts,
                                juce::MathConstants<float>::pi * 2.75f, true);
     slider.getProperties().set("silverCap", silverCap);
     slider.getProperties().set("bipolar", bipolar);
+    slider.getProperties().set("levelKnob", levelHighlight);
     slider.setVelocityBasedMode(false);
 
     if (auto* p = apvts.getParameter(paramId))
         slider.setDoubleClickReturnValue(true, static_cast<double>(p->convertFrom0to1(p->getDefaultValue())));
 
+    slider.onDragStart = [this]()
+    {
+        isDragging = true;
+        repaint();
+    };
+    slider.onDragEnd = [this]()
+    {
+        isDragging = false;
+        repaint();
+    };
     slider.onValueChange = [this]()
     {
+        if (isDragging || isHovered)
+            repaint();
         if (onPreview)
-        {
-            const double val = slider.getValue();
-            if (slider.getMaximum() > 1.5)
-                onPreview(juce::String(static_cast<int>(std::lround(val))));
-            else if (slider.getMinimum() < -0.5)
-                onPreview(juce::String(static_cast<int>(std::lround(val * 99.0))));
-            else
-                onPreview(juce::String(static_cast<int>(std::lround(val * 99.0))));
-        }
+            onPreview(formatCurrentValue());
     };
 
+    slider.addMouseListener(this, false);
     addAndMakeVisible(slider);
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, paramId, slider);
 }
 
+VoltKnob::~VoltKnob()
+{
+    slider.removeMouseListener(this);
+}
+
+void VoltKnob::mouseEnter(const juce::MouseEvent&)
+{
+    if (!isHovered)
+    {
+        isHovered = true;
+        repaint();
+    }
+}
+
+void VoltKnob::mouseExit(const juce::MouseEvent&)
+{
+    if (isHovered && !isMouseOver(true))
+    {
+        isHovered = false;
+        repaint();
+    }
+}
+
+juce::String VoltKnob::formatCurrentValue() const
+{
+    const double v = slider.getValue();
+
+    // Frequency / Pitch / Cutoff / Tone (Hz / kHz)
+    if (parameterId == "bd1_pitch")       return formatHz(expScale(v, 28.0, 240.0));
+    if (parameterId == "bd2_pitch")       return formatHz(expScale(v, 28.0, 220.0));
+    if (parameterId == "bd2_tone")        return formatHz(expScale(v, 120.0, 12000.0));
+    if (parameterId == "mac_membr_pitch") return formatHz(expScale(v, 45.0, 600.0));
+    if (parameterId == "mac_noise_pitch") return formatHz(expScale(v, 300.0, 16000.0));
+    if (parameterId == "snr_shell_pitch") return formatHz(expScale(v, 95.0, 380.0));
+    if (parameterId == "snr_cutoff")      return formatHz(expScale(v, 250.0, 14000.0));
+    if (parameterId == "clp_pitch")       return formatHz(expScale(v, 600.0, 24000.0));
+    if (parameterId == "clp_cutoff")      return formatHz(expScale(v, 300.0, 8000.0));
+    if (parameterId == "rim_pitch")       return formatHz(expScale(v, 320.0, 1280.0));
+    if (parameterId == "rim_cutoff")      return formatHz(expScale(v, 180.0, 12000.0));
+    if (parameterId == "hh_cutoff")       return formatHz(expScale(v, 1000.0, 16000.0));
+
+    // Decays (ms / s) + special max states
+    if (parameterId == "bd1_decay")        return formatMs(expScale(v, 40.0, 1800.0));
+    if (parameterId == "bd1_pitch_decay")  return formatMs(expScale(v, 8.0, 450.0));
+    if (parameterId == "bd2_decay")        return formatMs(expScale(v, 60.0, 2200.0));
+    if (parameterId == "mac_pitch_decay")  return formatMs(expScale(v, 8.0, 600.0));
+    if (parameterId == "mac_membr_decay")  return formatMs(expScale(v, 20.0, 2000.0));
+    if (parameterId == "mac_noise_decay")  return v >= 0.99 ? "DRONE" : formatMs(expScale(v, 10.0, 4000.0));
+    if (parameterId == "snr_decay")        return formatMs(expScale(v, 10.0, 10000.0));
+    if (parameterId == "clp_sustain")      return v >= 0.99 ? "INF" : (juce::String(static_cast<int>(std::lround(v * 100.0))) + "%");
+    if (parameterId == "clp_reverb_decay") return formatMs(expScale(v, 45.0, 2500.0));
+    if (parameterId == "rim_mod_decay")    return formatMs(expScale(v, 8.0, 800.0));
+    if (parameterId == "hh_decay")         return formatMs(expScale(v, 25.0, 2500.0));
+    if (parameterId == "cym_crash_decay")  return formatMs(expScale(v, 20.0, 7000.0));
+    if (parameterId == "cym_ride_decay")   return formatMs(expScale(v, 20.0, 7000.0));
+
+    // Cymbals playback rate & set selection
+    if (parameterId == "cym_crash_pitch" || parameterId == "cym_ride_pitch")
+        return juce::String(expScale(v, 0.25, 4.0), 2) + "x";
+    if (parameterId == "cym_select")
+        return "SET " + juce::String(static_cast<int>(std::lround(v)));
+
+    // Master Compressor dB & Ratio
+    if (parameterId == "mst_comp_gain")   return "+" + juce::String(v, 1) + " dB";
+    if (parameterId == "mst_comp_thresh") return juce::String(v, 1) + " dB";
+    if (parameterId == "mst_comp_ratio")  return juce::String(v, 1) + ":1";
+
+    // Bipolar (-100%..+100%)
+    if (slider.getMinimum() < -0.5)
+    {
+        const int pct = static_cast<int>(std::lround(v * 100.0));
+        return (pct > 0 ? "+" : "") + juce::String(pct) + "%";
+    }
+
+    // Default normalized percentage (0%..100%)
+    return juce::String(static_cast<int>(std::lround(v * 100.0))) + "%";
+}
+
 void VoltKnob::paint(juce::Graphics& g)
 {
-    auto lblArea = getLocalBounds().removeFromTop(14);
-    g.setColour(VoltTheme::textSecondary);
-    g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-    g.drawFittedText(label, lblArea, juce::Justification::centred, 1);
+    if (isDragging || isHovered)
+    {
+        // Sleek live formatted value badge replacing label during interaction
+        auto badge = labelRect.reduced(3, 0).toFloat();
+        g.setColour(VoltTheme::panelDarkBg);
+        g.fillRoundedRectangle(badge, 3.0f);
+        g.setColour(VoltTheme::accentAmber.withAlpha(isDragging ? 0.95f : 0.65f));
+        g.drawRoundedRectangle(badge, 3.0f, 1.0f);
+        g.setColour(VoltTheme::accentAmberGlow);
+        g.setFont(juce::FontOptions(9.8f, juce::Font::bold));
+        g.drawFittedText(formatCurrentValue(), badge.toNearestInt().reduced(2, 0), juce::Justification::centred, 1);
+    }
+    else
+    {
+        // High-contrast off-white (#CFD4DC) or warm bright highlight for voice LEVEL controls
+        g.setColour(isLevelStyle ? juce::Colour(0xFFF6DFA0) : juce::Colour(0xFFCFD4DC));
+        juce::Font f(juce::FontOptions(9.8f, juce::Font::bold));
+        f.setExtraKerningFactor(0.04f);
+        g.setFont(f);
+        g.drawFittedText(label, labelRect, juce::Justification::centred, 1, 0.82f);
+    }
 }
 
 void VoltKnob::resized()
 {
-    auto r = getLocalBounds();
-    r.removeFromTop(13);
-    slider.setBounds(r);
+    // Pack [label (15px) + 4px tight gap + larger square knob] as a centered composite unit
+    // so excess vertical space sits strictly BETWEEN rows, never between a label and its knob!
+    const int w = getWidth();
+    const int h = getHeight();
+    const int lblH = 15;
+    const int gap = 4;
+    const int maxKnob = std::min(w, std::max(16, h - lblH - gap - 2));
+    const int totalUnitH = lblH + gap + maxKnob;
+    const int topY = std::max(0, (h - totalUnitH) / 2);
+
+    labelRect = juce::Rectangle<int>(0, topY, w, lblH);
+    slider.setBounds((w - maxKnob) / 2, topY + lblH + gap, maxKnob, maxKnob);
 }
 
 // =============================================================================
-// VoltToggleSwitch
+// VoltToggleSwitch (Compact vertical segmented selector — zero row collisions)
 // =============================================================================
 VoltToggleSwitch::VoltToggleSwitch(juce::AudioProcessorValueTreeState& apvts,
                                    const juce::String& paramId,
@@ -107,94 +241,87 @@ void VoltToggleSwitch::selectVisualSlot(int slot)
         onPreview(posLabels[safeSlot]);
 }
 
+juce::Rectangle<float> VoltToggleSwitch::getHousingRect() const noexcept
+{
+    const int numSlots = std::max(2, static_cast<int>(posLabels.size()));
+    const float w = static_cast<float>(getWidth());
+    const float h = static_cast<float>(getHeight());
+    const float titleH = 15.0f;
+    const float gap = 4.0f;
+    const float housingW = std::min(w - 8.0f, 58.0f);
+    const float targetH = (numSlots == 3) ? 54.0f : 42.0f;
+    const float housingH = std::min(targetH, std::max(28.0f, h - titleH - gap - 8.0f));
+    const float unitH = titleH + gap + housingH;
+    const float topY = std::max(0.0f, (h - unitH) * 0.5f);
+    return { (w - housingW) * 0.5f, topY + titleH + gap, housingW, housingH };
+}
+
 void VoltToggleSwitch::mouseDown(const juce::MouseEvent& e)
 {
     const int numSlots = static_cast<int>(posValues.size());
     if (numSlots <= 1)
         return;
 
-    // Cycle cleanly on click, or jump top/bottom for intuitive control
-    const int cur = currentVisualSlot();
-    if (numSlots == 2)
+    const auto housing = getHousingRect();
+    if (housing.contains(e.position))
     {
-        selectVisualSlot(cur == 0 ? 1 : 0);
+        const float relY = (e.position.y - housing.getY()) / std::max(1.0f, housing.getHeight());
+        const int clickedSlot = std::clamp(static_cast<int>(std::floor(relY * static_cast<float>(numSlots))),
+                                           0, numSlots - 1);
+        selectVisualSlot(clickedSlot);
     }
     else
     {
-        const float relY = static_cast<float>(e.y - 14) / std::max(1.0f, static_cast<float>(getHeight() - 14));
-        if (relY < 0.34f)      selectVisualSlot(0);
-        else if (relY > 0.66f) selectVisualSlot(2);
-        else                   selectVisualSlot((cur + 1) % 3);
+        selectVisualSlot((currentVisualSlot() + 1) % numSlots);
     }
 }
 
 void VoltToggleSwitch::paint(juce::Graphics& g)
 {
-    auto b = getLocalBounds();
-    auto titleArea = b.removeFromTop(14);
-    g.setColour(VoltTheme::textSecondary);
-    g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-    g.drawFittedText(title, titleArea, juce::Justification::centred, 1);
+    const auto housing = getHousingRect();
+    const auto titleRect = juce::Rectangle<int>(0, static_cast<int>(housing.getY() - 19.0f), getWidth(), 15);
 
-    const int numSlots = static_cast<int>(posLabels.size());
+    g.setColour(juce::Colour(0xFFCFD4DC));
+    juce::Font tf(juce::FontOptions(9.8f, juce::Font::bold));
+    tf.setExtraKerningFactor(0.04f);
+    g.setFont(tf);
+    g.drawFittedText(title, titleRect, juce::Justification::centred, 1, 0.82f);
+
+    // Recessed vertical segmented housing
+    g.setColour(VoltTheme::panelDarkBg);
+    g.fillRoundedRectangle(housing, 4.0f);
+    g.setColour(VoltTheme::dividerLine);
+    g.drawRoundedRectangle(housing, 4.0f, 1.0f);
+
+    const int numSlots = std::max(1, static_cast<int>(posLabels.size()));
     const int activeSlot = currentVisualSlot();
+    const auto inner = housing.reduced(2.0f);
+    const float segH = inner.getHeight() / static_cast<float>(numSlots);
 
-    auto topLblArea = b.removeFromTop(11);
-    auto botLblArea = b.removeFromBottom(11);
-
-    g.setFont(juce::FontOptions(7.8f, juce::Font::bold));
-    if (numSlots >= 1)
+    for (int i = 0; i < numSlots; ++i)
     {
-        g.setColour(activeSlot == 0 ? VoltTheme::accentAmber : VoltTheme::textMuted);
-        g.drawFittedText(posLabels[0], topLblArea, juce::Justification::centred, 1);
+        auto segRect = juce::Rectangle<float>(inner.getX(),
+                                              inner.getY() + static_cast<float>(i) * segH,
+                                              inner.getWidth(),
+                                              segH).reduced(0.5f, 0.8f);
+        const bool isActive = (i == activeSlot);
+
+        if (isActive)
+        {
+            g.setColour(VoltTheme::accentAmber);
+            g.fillRoundedRectangle(segRect, 2.5f);
+            g.setColour(VoltTheme::chassisBg);
+        }
+        else
+        {
+            g.setColour(juce::Colour(0xFF191C22));
+            g.fillRoundedRectangle(segRect, 2.5f);
+            g.setColour(VoltTheme::textSecondary);
+        }
+
+        g.setFont(juce::FontOptions(8.8f, juce::Font::bold));
+        g.drawFittedText(posLabels[i], segRect.toNearestInt(), juce::Justification::centred, 1, 0.85f);
     }
-    if (numSlots >= 2)
-    {
-        const int botIdx = (numSlots == 3) ? 2 : 1;
-        g.setColour(activeSlot == botIdx ? VoltTheme::accentAmber : VoltTheme::textMuted);
-        g.drawFittedText(posLabels[botIdx], botLblArea, juce::Justification::centred, 1);
-    }
-
-    const float cx = static_cast<float>(b.getCentreX());
-    const float cy = static_cast<float>(b.getCentreY());
-    const float nutR = static_cast<float>(std::min(b.getWidth(), b.getHeight())) * 0.36f;
-
-    if (numSlots == 3)
-    {
-        auto midArea = juce::Rectangle<int>(static_cast<int>(cx + nutR + 2.0f),
-                                            static_cast<int>(cy - 6.0f),
-                                            std::max(16, b.getRight() - static_cast<int>(cx + nutR + 2.0f)), 12);
-        g.setColour(activeSlot == 1 ? VoltTheme::accentAmber : VoltTheme::textMuted);
-        g.drawFittedText(posLabels[1], midArea, juce::Justification::centredLeft, 1);
-    }
-
-    // Metallic hex nut collar
-    g.setColour(juce::Colours::black.withAlpha(0.55f));
-    g.fillEllipse(cx - nutR, cy - nutR + 1.0f, nutR * 2.0f, nutR * 2.0f);
-
-    juce::ColourGradient collarGrad(VoltTheme::knobSilverCap, cx - nutR * 0.4f, cy - nutR * 0.5f,
-                                    VoltTheme::panelDarkBg, cx + nutR * 0.5f, cy + nutR * 0.6f, false);
-    g.setGradientFill(collarGrad);
-    g.fillEllipse(cx - nutR * 0.92f, cy - nutR * 0.92f, nutR * 1.84f, nutR * 1.84f);
-
-    g.setColour(VoltTheme::chassisBg);
-    g.fillEllipse(cx - nutR * 0.52f, cy - nutR * 0.52f, nutR * 1.04f, nutR * 1.04f);
-
-    // Metallic toggle bat lever
-    float offsetY = 0.0f;
-    if (numSlots == 2)
-        offsetY = (activeSlot == 0) ? -nutR * 0.72f : nutR * 0.72f;
-    else if (numSlots == 3)
-        offsetY = (activeSlot == 0) ? -nutR * 0.78f : (activeSlot == 2 ? nutR * 0.78f : 0.0f);
-
-    const float tipR = nutR * 0.42f;
-    g.setColour(VoltTheme::knobSilverRing);
-    g.drawLine(cx, cy, cx, cy + offsetY, nutR * 0.42f);
-
-    juce::ColourGradient tipGrad(juce::Colours::white, cx - tipR * 0.3f, cy + offsetY - tipR * 0.3f,
-                                 VoltTheme::knobSilverRing.darker(0.3f), cx + tipR * 0.4f, cy + offsetY + tipR * 0.5f, false);
-    g.setGradientFill(tipGrad);
-    g.fillEllipse(cx - tipR, cy + offsetY - tipR, tipR * 2.0f, tipR * 2.0f);
 }
 
 // =============================================================================
@@ -649,11 +776,11 @@ void TransportKeyButton::mouseUp(const juce::MouseEvent&)
 }
 
 // =============================================================================
-// GainReductionLed
+// GainReductionLed (Compact 5-segment studio hardware GR meter)
 // =============================================================================
 void GainReductionLed::setGainReductionDb(float db)
 {
-    const float next = std::clamp(db / 14.0f, 0.0f, 1.0f);
+    const float next = std::clamp(db / 15.0f, 0.0f, 1.0f);
     if (std::abs(next - intensity) > 0.015f)
     {
         intensity = next;
@@ -663,27 +790,209 @@ void GainReductionLed::setGainReductionDb(float db)
 
 void GainReductionLed::paint(juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat();
-    const float r = std::min(b.getWidth(), b.getHeight()) * 0.30f;
-    const float cx = b.getCentreX();
-    const float cy = b.getCentreY();
+    const float w = static_cast<float>(getWidth());
+    const float h = static_cast<float>(getHeight());
+    const float titleH = 15.0f;
+    const float gap = 4.0f;
+    const float meterW = 28.0f;
+    const float meterH = std::min(52.0f, std::max(32.0f, h - titleH - gap - 8.0f));
+    const float unitH = titleH + gap + meterH;
+    const float topY = std::max(0.0f, (h - unitH) * 0.5f);
 
-    if (intensity > 0.02f)
+    auto titleRect = juce::Rectangle<int>(0, static_cast<int>(topY), getWidth(), static_cast<int>(titleH));
+    g.setColour(juce::Colour(0xFFCFD4DC));
+    juce::Font tf(juce::FontOptions(9.8f, juce::Font::bold));
+    tf.setExtraKerningFactor(0.04f);
+    g.setFont(tf);
+    g.drawFittedText("GR", titleRect, juce::Justification::centred, 1);
+
+    auto housing = juce::Rectangle<float>((w - meterW) * 0.5f, topY + titleH + gap, meterW, meterH);
+    g.setColour(VoltTheme::panelDarkBg);
+    g.fillRoundedRectangle(housing, 4.0f);
+    g.setColour(VoltTheme::dividerLine);
+    g.drawRoundedRectangle(housing, 4.0f, 1.0f);
+
+    // 5 vertical LED segments lighting top-to-bottom for Gain Reduction (0..15 dB)
+    constexpr int numSegs = 5;
+    const auto inner = housing.reduced(4.0f, 4.0f);
+    const float segPitch = inner.getHeight() / static_cast<float>(numSegs);
+    const float segH = std::max(3.5f, segPitch - 2.5f);
+
+    for (int i = 0; i < numSegs; ++i)
     {
-        g.setColour(VoltTheme::accentAmber.withAlpha(0.38f * intensity));
-        g.fillEllipse(cx - r * 1.9f, cy - r * 1.9f, r * 3.8f, r * 3.8f);
+        const float threshold = (static_cast<float>(i) + 0.35f) / static_cast<float>(numSegs);
+        const float litAmt = std::clamp((intensity - (threshold - 0.18f)) / 0.22f, 0.0f, 1.0f);
+
+        auto seg = juce::Rectangle<float>(inner.getX(), inner.getY() + static_cast<float>(i) * segPitch,
+                                          inner.getWidth(), segH);
+
+        const juce::Colour onCol = (i >= 4)
+            ? juce::Colour(0xFFFF6B35) // Peak GR orange-amber
+            : VoltTheme::accentAmberGlow;
+        const juce::Colour offCol = juce::Colour(0xFF232730);
+
+        if (litAmt > 0.08f)
+        {
+            g.setColour(onCol.withAlpha(0.28f * litAmt));
+            g.fillRoundedRectangle(seg.expanded(2.0f, 1.2f), 2.5f);
+        }
+        g.setColour(offCol.interpolatedWith(onCol, litAmt));
+        g.fillRoundedRectangle(seg, 1.8f);
+    }
+}
+
+// =============================================================================
+// DraggableValuePill
+// =============================================================================
+DraggableValuePill::DraggableValuePill(const juce::String& labelText,
+                                       double minVal,
+                                       double maxVal,
+                                       double stepVal,
+                                       double defaultVal,
+                                       const juce::String& suffixText,
+                                       int decimalPlaces,
+                                       bool showStepButtons)
+    : label(labelText),
+      suffix(suffixText),
+      minValue(minVal),
+      maxValue(maxVal),
+      stepSize(std::max(0.01, stepVal)),
+      defaultValue(defaultVal),
+      value(std::clamp(defaultVal, minVal, maxVal)),
+      decimals(decimalPlaces),
+      stepButtons(showStepButtons)
+{
+    setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+}
+
+void DraggableValuePill::setValue(double newVal, bool notify)
+{
+    const double snapped = std::round(std::clamp(newVal, minValue, maxValue) / stepSize) * stepSize;
+    const double clamped = std::clamp(snapped, minValue, maxValue);
+    if (std::abs(clamped - value) > 1e-6)
+    {
+        value = clamped;
+        repaint();
+        if (notify && onValueChanged)
+            onValueChanged(value);
+    }
+}
+
+void DraggableValuePill::paint(juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(VoltTheme::panelDarkBg);
+    g.fillRoundedRectangle(b, 4.0f);
+    g.setColour(highlighted ? VoltTheme::accentAmber : VoltTheme::dividerLine);
+    g.drawRoundedRectangle(b, 4.0f, highlighted ? 1.3f : 1.0f);
+
+    if (label.isNotEmpty())
+    {
+        auto lblArea = getLocalBounds().removeFromTop(12);
+        g.setColour(VoltTheme::textMuted);
+        g.setFont(juce::FontOptions(8.0f, juce::Font::bold));
+        g.drawFittedText(label, lblArea, juce::Justification::centred, 1);
     }
 
-    g.setColour(VoltTheme::panelDarkBg);
-    g.fillEllipse(cx - r - 1.5f, cy - r - 1.5f, (r + 1.5f) * 2.0f, (r + 1.5f) * 2.0f);
+    auto valArea = getLocalBounds();
+    if (label.isNotEmpty())
+        valArea.removeFromTop(10);
 
-    const auto col = VoltTheme::accentAmberDim.darker(0.55f).interpolatedWith(VoltTheme::accentAmberGlow, intensity);
-    g.setColour(col);
-    g.fillEllipse(cx - r, cy - r, r * 2.0f, r * 2.0f);
+    if (stepButtons)
+    {
+        auto leftZone  = valArea.removeFromLeft(kStepButtonZoneW);
+        auto rightZone = valArea.removeFromRight(kStepButtonZoneW);
 
-    g.setColour(VoltTheme::textMuted);
-    g.setFont(juce::FontOptions(7.2f, juce::Font::bold));
-    g.drawFittedText("GR", getLocalBounds().removeFromBottom(10), juce::Justification::centred, 1);
+        if (pressedStepSide == -1)
+        {
+            g.setColour(VoltTheme::accentAmber.withAlpha(0.28f));
+            g.fillRoundedRectangle(leftZone.toFloat().reduced(1.5f), 2.5f);
+        }
+        else if (pressedStepSide == 1)
+        {
+            g.setColour(VoltTheme::accentAmber.withAlpha(0.28f));
+            g.fillRoundedRectangle(rightZone.toFloat().reduced(1.5f), 2.5f);
+        }
+
+        // Subtle separator hairlines so - and + read as distinct tactile steppers
+        g.setColour(VoltTheme::dividerLine.withAlpha(0.65f));
+        g.drawVerticalLine(leftZone.getRight(), static_cast<float>(valArea.getY() + 3), static_cast<float>(valArea.getBottom() - 3));
+        g.drawVerticalLine(rightZone.getX(),    static_cast<float>(valArea.getY() + 3), static_cast<float>(valArea.getBottom() - 3));
+
+        g.setColour(value > minValue + 1e-6 ? VoltTheme::textPrimary : VoltTheme::textMuted);
+        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+        g.drawText("-", leftZone, juce::Justification::centred);
+
+        g.setColour(value < maxValue - 1e-6 ? VoltTheme::textPrimary : VoltTheme::textMuted);
+        g.drawText("+", rightZone, juce::Justification::centred);
+    }
+
+    const juce::String txt = (decimals > 0 ? juce::String(value, decimals) : juce::String(static_cast<int>(std::lround(value)))) + suffix;
+    g.setColour(highlighted ? VoltTheme::accentAmberGlow : VoltTheme::accentAmber);
+    g.setFont(juce::FontOptions(stepButtons ? 12.0f : 13.0f, juce::Font::bold));
+    g.drawFittedText(txt, valArea, juce::Justification::centred, 1);
+}
+
+void DraggableValuePill::mouseDown(const juce::MouseEvent& e)
+{
+    if (stepButtons)
+    {
+        if (e.x < kStepButtonZoneW)
+        {
+            isDraggingNumber = false;
+            pressedStepSide = -1;
+            setValue(value - stepSize, true);
+            repaint();
+            return;
+        }
+        if (e.x >= getWidth() - kStepButtonZoneW)
+        {
+            isDraggingNumber = false;
+            pressedStepSide = 1;
+            setValue(value + stepSize, true);
+            repaint();
+            return;
+        }
+    }
+
+    pressedStepSide = 0;
+    isDraggingNumber = true;
+    dragStartValue = value;
+    dragStartY = e.y;
+}
+
+void DraggableValuePill::mouseDrag(const juce::MouseEvent& e)
+{
+    if (!isDraggingNumber)
+        return;
+
+    const int dy = dragStartY - e.y;
+    const double pixelsPerStep = e.mods.isShiftDown() ? 18.0 : (stepButtons ? 8.0 : 3.5);
+    const double stepsDelta = std::trunc(static_cast<double>(dy) / pixelsPerStep);
+    setValue(dragStartValue + stepsDelta * stepSize, true);
+}
+
+void DraggableValuePill::mouseUp(const juce::MouseEvent&)
+{
+    isDraggingNumber = false;
+    if (pressedStepSide != 0)
+    {
+        pressedStepSide = 0;
+        repaint();
+    }
+}
+
+void DraggableValuePill::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    if (stepButtons && (e.x < kStepButtonZoneW || e.x >= getWidth() - kStepButtonZoneW))
+        return;
+    setValue(defaultValue, true);
+}
+
+void DraggableValuePill::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    if (std::abs(wheel.deltaY) > 0.001f)
+        setValue(value + (wheel.deltaY > 0.0f ? stepSize : -stepSize), true);
 }
 
 } // namespace volt10::ui

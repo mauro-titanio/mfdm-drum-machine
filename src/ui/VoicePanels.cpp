@@ -6,8 +6,8 @@ namespace volt10::ui
 // =============================================================================
 // VoiceModulePanel
 // =============================================================================
-VoiceModulePanel::VoiceModulePanel(const juce::String& titleText, int numColumns, int voiceIdx)
-    : title(titleText), cols(std::max(1, numColumns)), voiceIndex(voiceIdx)
+VoiceModulePanel::VoiceModulePanel(const juce::String& titleText, int numColumns, int voiceIdx, bool alternateTint)
+    : title(titleText), cols(std::max(1, numColumns)), voiceIndex(voiceIdx), altBackground(alternateTint)
 {
 }
 
@@ -21,7 +21,7 @@ void VoiceModulePanel::setCell(int col, int row, std::unique_ptr<juce::Component
 
 void VoiceModulePanel::mouseDown(const juce::MouseEvent& e)
 {
-    if (voiceIndex >= 0 && e.y <= 26 && onHeaderClicked)
+    if (voiceIndex >= 0 && e.y <= 28 && onHeaderClicked)
         onHeaderClicked(voiceIndex);
 }
 
@@ -29,30 +29,36 @@ void VoiceModulePanel::paint(juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat().reduced(1.5f);
 
-    // Module dark anodized background
-    g.setColour(VoltTheme::panelBg);
+    // Subtle alternating industrial backgrounds (#181A1F vs #1D2026) reinforce module separation
+    g.setColour(altBackground ? juce::Colour(0xFF1D2026) : juce::Colour(0xFF181A1F));
     g.fillRoundedRectangle(b, 4.0f);
 
-    // Top amber accent stripe (highlights brighter when voice is currently selected)
-    auto topBar = b.removeFromTop(5.0f);
+    // Top amber accent stripe
+    auto topBar = b.removeFromTop(4.5f);
     g.setColour(selected ? VoltTheme::accentAmberGlow : VoltTheme::accentAmber);
     g.fillRoundedRectangle(topBar, 2.0f);
 
     // Header title
-    auto titleArea = b.removeFromTop(20.0f);
+    auto titleArea = b.removeFromTop(22.0f);
     g.setColour(selected ? VoltTheme::accentAmberGlow : VoltTheme::accentAmber);
-    g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+    juce::Font hf(juce::FontOptions(10.5f, juce::Font::bold));
+    hf.setExtraKerningFactor(0.06f);
+    g.setFont(hf);
     g.drawFittedText(title, titleArea.toNearestInt(), juce::Justification::centred, 1);
 
-    // Crisp hairline border
+    // Subtle separator under header
+    g.setColour(VoltTheme::panelBorder.withAlpha(0.75f));
+    g.drawHorizontalLine(static_cast<int>(titleArea.getBottom()), b.getX() + 6.0f, b.getRight() - 6.0f);
+
+    // Crisp outer border
     g.setColour(selected ? VoltTheme::accentAmber.withAlpha(0.85f) : VoltTheme::panelBorder);
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 4.0f, selected ? 1.4f : 1.0f);
 }
 
 void VoiceModulePanel::resized()
 {
-    auto area = getLocalBounds().reduced(4, 4);
-    area.removeFromTop(23); // accent bar + title
+    auto area = getLocalBounds().reduced(4, 6);
+    area.removeFromTop(26); // accent bar + title
 
     const int cellW = area.getWidth() / cols;
     const int cellH = area.getHeight() / 4;
@@ -62,7 +68,7 @@ void VoiceModulePanel::resized()
         auto cellBounds = juce::Rectangle<int>(
             area.getX() + c.col * cellW,
             area.getY() + c.row * cellH,
-            cellW, cellH).reduced(2, 1);
+            cellW, cellH).reduced(2, 2);
         c.comp->setBounds(cellBounds);
     }
 }
@@ -76,9 +82,9 @@ VoicePanels::VoicePanels(juce::AudioProcessorValueTreeState& apvts,
 {
     using namespace ParamIDs;
 
-    auto mkKnob = [&](const char* id, const char* lbl, bool silver = false, bool bipolar = false)
+    auto mkKnob = [&](const char* id, const char* lbl, bool silver = false, bool bipolar = false, bool levelHl = false)
     {
-        auto k = std::make_unique<VoltKnob>(apvts, id, lbl, silver, bipolar);
+        auto k = std::make_unique<VoltKnob>(apvts, id, lbl, silver, bipolar, levelHl);
         k->setOnValuePreview(onParamPreview);
         return k;
     };
@@ -90,9 +96,9 @@ VoicePanels::VoicePanels(juce::AudioProcessorValueTreeState& apvts,
         return s;
     };
 
-    // 0: BASS DRUM 1 (2 cols)
+    // 0: BASS DRUM 1 (2 cols) — even tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("BASS DRUM 1", 2, VoiceBD1);
+        auto m = std::make_unique<VoiceModulePanel>("BASS DRUM 1", 2, VoiceBD1, false);
         m->setCell(0, 0, mkKnob(bd1Pitch,      "PITCH", true));
         m->setCell(1, 0, mkKnob(bd1Decay,      "DECAY"));
         m->setCell(0, 1, mkKnob(bd1PitchDecay, "PITCH DECAY"));
@@ -100,23 +106,23 @@ VoicePanels::VoicePanels(juce::AudioProcessorValueTreeState& apvts,
         m->setCell(0, 2, mkKnob(bd1DecAmt,     "DEC AMT"));
         m->setCell(1, 2, mkSw  (bd1Wave,       "WAVE", { "SINE", "SQR" }, { 0, 1 }));
         m->setCell(0, 3, mkKnob(bd1ClickLevel, "CLICK LEVEL"));
-        m->setCell(1, 3, mkKnob(bd1Level,      "LEVEL", true));
+        m->setCell(1, 3, mkKnob(bd1Level,      "LEVEL", true, false, true));
         modules[0] = std::move(m);
     }
 
-    // 1: BD 2 (1 col)
+    // 1: BD 2 (1 col) — odd tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("BD 2", 1, VoiceBD2);
+        auto m = std::make_unique<VoiceModulePanel>("BD 2", 1, VoiceBD2, true);
         m->setCell(0, 0, mkKnob(bd2Pitch, "PITCH", true));
         m->setCell(0, 1, mkKnob(bd2Decay, "DECAY"));
         m->setCell(0, 2, mkKnob(bd2Tone,  "TONE"));
-        m->setCell(0, 3, mkKnob(bd2Level, "LEVEL", true));
+        m->setCell(0, 3, mkKnob(bd2Level, "LEVEL", true, false, true));
         modules[1] = std::move(m);
     }
 
-    // 2: MACHINE (3 cols)
+    // 2: MACHINE (3 cols) — even tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("MACHINE", 3, VoiceMachine);
+        auto m = std::make_unique<VoiceModulePanel>("MACHINE", 3, VoiceMachine, false);
         m->setCell(0, 0, mkKnob(macMembrPitch, "MEMBR. PITCH", true));
         m->setCell(1, 0, mkKnob(macDetune,     "DETUNE", false, true));
         m->setCell(2, 0, mkKnob(macNoisePitch, "NOISE PITCH", true));
@@ -128,13 +134,13 @@ VoicePanels::VoicePanels(juce::AudioProcessorValueTreeState& apvts,
         m->setCell(2, 2, mkKnob(macNoiseLevel, "NOISE LEVEL", true));
         m->setCell(0, 3, mkKnob(macDecAmt,     "DEC AMT"));
         m->setCell(1, 3, mkKnob(macClickLevel, "CLICK LEVEL"));
-        m->setCell(2, 3, mkKnob(macLevel,      "LEVEL", true));
+        m->setCell(2, 3, mkKnob(macLevel,      "LEVEL", true, false, true));
         modules[2] = std::move(m);
     }
 
-    // 3: SNARE DRUM (2 cols)
+    // 3: SNARE DRUM (2 cols) — odd tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("SNARE DRUM", 2, VoiceSnare);
+        auto m = std::make_unique<VoiceModulePanel>("SNARE DRUM", 2, VoiceSnare, true);
         m->setCell(0, 0, mkKnob(snrShellPitch,  "SHELL PITCH", true));
         m->setCell(1, 0, mkKnob(snrCutoff,      "CUTOFF"));
         m->setCell(0, 1, mkKnob(snrDecay,       "DECAY"));
@@ -142,26 +148,26 @@ VoicePanels::VoicePanels(juce::AudioProcessorValueTreeState& apvts,
         m->setCell(0, 2, mkSw  (snrFilterMode,  "FILTER MODE", { "HP", "BP" }, { 0, 1 }));
         m->setCell(1, 2, mkSw  (snrResonance,   "RESONANCE",   { "HIGH", "MID", "LOW" }, { 2, 0, 1 }));
         m->setCell(0, 3, mkKnob(snrShellSnappy, "SHELL/SNAPPY"));
-        m->setCell(1, 3, mkKnob(snrLevel,       "LEVEL", true));
+        m->setCell(1, 3, mkKnob(snrLevel,       "LEVEL", true, false, true));
         modules[3] = std::move(m);
     }
 
-    // 4: CLAP (2 cols)
+    // 4: CLAP (2 cols) — even tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("CLAP", 2, VoiceClap);
+        auto m = std::make_unique<VoiceModulePanel>("CLAP", 2, VoiceClap, false);
         m->setCell(0, 0, mkKnob(clpPitch,       "PITCH", true));
         m->setCell(1, 0, mkKnob(clpSustain,     "SUSTAIN"));
         m->setCell(0, 1, mkKnob(clpReverbDecay, "REVERB DECAY"));
         m->setCell(1, 1, mkKnob(clpCutoff,      "CUTOFF"));
         m->setCell(0, 2, mkSw  (clpReverbMode,  "REVERB", { "INT", "OFF", "EXT" }, { 1, 0, 2 }));
         m->setCell(1, 2, mkSw  (clpFilterOn,    "FILTER", { "ON", "OFF" }, { 1, 0 }, true));
-        m->setCell(1, 3, mkKnob(clpLevel,       "LEVEL", true));
+        m->setCell(1, 3, mkKnob(clpLevel,       "LEVEL", true, false, true));
         modules[4] = std::move(m);
     }
 
-    // 5: RIMSHOT (2 cols)
+    // 5: RIMSHOT (2 cols) — odd tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("RIMSHOT", 2, VoiceRimshot);
+        auto m = std::make_unique<VoiceModulePanel>("RIMSHOT", 2, VoiceRimshot, true);
         m->setCell(0, 0, mkKnob(rimPitch,      "PITCH", true));
         m->setCell(1, 0, mkKnob(rimModDecay,   "MOD DECAY"));
         m->setCell(0, 1, mkKnob(rimCutoff,     "CUTOFF"));
@@ -169,39 +175,39 @@ VoicePanels::VoicePanels(juce::AudioProcessorValueTreeState& apvts,
         m->setCell(0, 2, mkSw  (rimFilterMode, "FILTER", { "HP", "BP", "LP" }, { 0, 1, 2 }));
         m->setCell(1, 2, mkSw  (rimMode,       "MODE",   { "CLV", "HI", "LOW" }, { 2, 0, 1 }));
         m->setCell(0, 3, mkKnob(rimResonance,  "RESONANCE"));
-        m->setCell(1, 3, mkKnob(rimLevel,      "LEVEL", true));
+        m->setCell(1, 3, mkKnob(rimLevel,      "LEVEL", true, false, true));
         modules[5] = std::move(m);
     }
 
-    // 6: HIHATS (2 cols: OH + CH)
+    // 6: HIHATS (2 cols: OH + CH) — even tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("HIHATS", 2, VoiceOH);
+        auto m = std::make_unique<VoiceModulePanel>("HIHATS", 2, VoiceOH, false);
         m->setCell(0, 0, mkKnob(hhDecay,    "DECAY"));
         m->setCell(1, 0, mkKnob(hhCutoff,   "CUTOFF"));
         m->setCell(0, 2, mkSw  (hhMode,     "MODE",   { "EXCL", "IND", "FADE" }, { 0, 2, 1 }));
         m->setCell(1, 2, mkSw  (hhFilterOn, "FILTER", { "ON", "OFF" }, { 1, 0 }, true));
-        m->setCell(0, 3, mkKnob(hhOhLevel,  "OH LEVEL", true));
-        m->setCell(1, 3, mkKnob(hhChLevel,  "CH LEVEL", true));
+        m->setCell(0, 3, mkKnob(hhOhLevel,  "OH LEVEL", true, false, true));
+        m->setCell(1, 3, mkKnob(hhChLevel,  "CH LEVEL", true, false, true));
         modules[6] = std::move(m);
     }
 
-    // 7: CYMBALS (2 cols: Crash + Ride)
+    // 7: CYMBALS (2 cols: Crash + Ride) — odd tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("CYMBALS", 2, VoiceCrash);
+        auto m = std::make_unique<VoiceModulePanel>("CYMBALS", 2, VoiceCrash, true);
         m->setCell(0, 0, mkKnob(cymCrashPitch, "CRASH PITCH", true));
         m->setCell(1, 0, mkKnob(cymRidePitch,  "RIDE PITCH", true));
         m->setCell(0, 1, mkKnob(cymCrashDecay, "CRASH DECAY"));
         m->setCell(1, 1, mkKnob(cymRideDecay,  "RIDE DECAY"));
         m->setCell(0, 2, mkKnob(cymSelect,     "SELECT"));
         m->setCell(1, 2, mkSw  (cymRideLoop,   "RIDE LOOP", { "ON", "OFF" }, { 1, 0 }, true));
-        m->setCell(0, 3, mkKnob(cymCrashLevel, "CR LEVEL", true));
-        m->setCell(1, 3, mkKnob(cymRideLevel,  "RD LEVEL", true));
+        m->setCell(0, 3, mkKnob(cymCrashLevel, "CR LEVEL", true, false, true));
+        m->setCell(1, 3, mkKnob(cymRideLevel,  "RD LEVEL", true, false, true));
         modules[7] = std::move(m);
     }
 
-    // 8: MASTER (2 cols)
+    // 8: MASTER (2 cols) — even tint
     {
-        auto m = std::make_unique<VoiceModulePanel>("MASTER", 2, -1);
+        auto m = std::make_unique<VoiceModulePanel>("MASTER", 2, -1, false);
         m->setCell(0, 0, mkKnob(mstCompGain,   "GAIN"));
         m->setCell(1, 0, mkKnob(mstCompBlend,  "BLEND"));
         m->setCell(0, 1, mkKnob(mstCompThresh, "THRESHOLD"));

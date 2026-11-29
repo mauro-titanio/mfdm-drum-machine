@@ -137,7 +137,7 @@ juce::File CymbalSampleBank::getDefaultUserSamplesDirectory()
 {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
         .getChildFile("Application Support")
-        .getChildFile("VOLT-10")
+        .getChildFile("MFDM - Drum Machine")
         .getChildFile("SAMPLES");
 }
 

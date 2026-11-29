@@ -10,7 +10,7 @@ namespace volt10::ui
 {
 
 // =============================================================================
-// VoltKnob: Labelled rotary potentiometer bound to an APVTS parameter
+// VoltKnob: Compact label+knob unit bound to APVTS with live formatted readout
 // =============================================================================
 class VoltKnob : public juce::Component
 {
@@ -19,27 +19,37 @@ public:
              const juce::String& paramId,
              const juce::String& labelText,
              bool silverCap = false,
-             bool bipolar = false);
+             bool bipolar = false,
+             bool levelHighlight = false);
+    ~VoltKnob() override;
 
     void setOnValuePreview(std::function<void(const juce::String&)> cb) { onPreview = std::move(cb); }
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void mouseEnter(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
 
 private:
+    juce::String formatCurrentValue() const;
+
+    juce::String parameterId;
     juce::String label;
+    bool isLevelStyle = false;
+    bool isHovered = false;
+    bool isDragging = false;
+    juce::Rectangle<int> labelRect;
+
     juce::Slider slider;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     std::function<void(const juce::String&)> onPreview;
 };
 
 // =============================================================================
-// VoltToggleSwitch: 2-way or 3-way metallic toggle switch bound to APVTS param
+// VoltToggleSwitch: Compact vertical segmented selector (2 or 3 positions)
 // =============================================================================
 class VoltToggleSwitch : public juce::Component
 {
 public:
-    // For 2-way: topLabel (choice 0 or bool true), bottomLabel (choice 1 or bool false)
-    // For 3-way: labels = { topLabel, midLabel, bottomLabel } mapped to valueIndices { topVal, midVal, botVal }
     VoltToggleSwitch(juce::AudioProcessorValueTreeState& apvts,
                      const juce::String& paramId,
                      const juce::String& titleText,
@@ -55,6 +65,7 @@ public:
 private:
     int currentVisualSlot() const noexcept;
     void selectVisualSlot(int slot);
+    juce::Rectangle<float> getHousingRect() const noexcept;
 
     juce::String title;
     juce::StringArray posLabels;
@@ -204,6 +215,55 @@ public:
 
 private:
     float intensity = 0.0f;
+};
+
+// =============================================================================
+// DraggableValuePill: Compact dark industrial numeric control (BPM, SWING, STEPS)
+// =============================================================================
+class DraggableValuePill : public juce::Component,
+                           public juce::SettableTooltipClient
+{
+public:
+    DraggableValuePill(const juce::String& labelText,
+                       double minVal,
+                       double maxVal,
+                       double stepVal,
+                       double defaultVal,
+                       const juce::String& suffixText = {},
+                       int decimalPlaces = 0,
+                       bool showStepButtons = false);
+
+    void setValue(double newVal, bool notify = false);
+    double getValue() const noexcept { return value; }
+    void setHighlight(bool hi) { if (highlighted != hi) { highlighted = hi; repaint(); } }
+
+    std::function<void(double)> onValueChanged;
+
+    void paint(juce::Graphics& g) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+
+private:
+    static constexpr int kStepButtonZoneW = 22;
+
+    juce::String label;
+    juce::String suffix;
+    double minValue = 0.0;
+    double maxValue = 100.0;
+    double stepSize = 1.0;
+    double defaultValue = 0.0;
+    double value = 0.0;
+    int decimals = 0;
+    bool stepButtons = false;
+    bool highlighted = false;
+
+    double dragStartValue = 0.0;
+    int dragStartY = 0;
+    bool isDraggingNumber = false;
+    int pressedStepSide = 0; // -1 left (-), +1 right (+), 0 none
 };
 
 } // namespace volt10::ui
