@@ -10,10 +10,14 @@ TopBarComponent::TopBarComponent(juce::AudioProcessorValueTreeState& apvts, bool
     btnTabSequencer.onClick = [this]() { setActivePage(1); if (onPageSelected) onPageSelected(1); };
 
     btnPlayStop.onClick = [this]() { if (onPlayStopClicked) onPlayStopClicked(); };
+    btnReset.setColour(juce::TextButton::buttonColourId, VoltTheme::panelDarkBg);
+    btnReset.setColour(juce::TextButton::textColourOffId, VoltTheme::accentAmber);
+    btnReset.setTooltip("Reset all 10 polyrhythmic tracks to Step 1 simultaneously");
+    btnReset.onClick = [this]() { if (onResetClicked) onResetClicked(); };
     bpmPill.onValueChanged   = [this](double v) { if (onBpmChanged) onBpmChanged(static_cast<float>(v)); };
     swingPill.onValueChanged = [this](double v) { if (onSwingChanged) onSwingChanged(static_cast<float>(v)); };
 
-    masterVolKnob = std::make_unique<VoltKnob>(apvts, ParamIDs::mstVolume, "MASTER VOL", true, false);
+    masterVolKnob = std::make_unique<VoltKnob>(apvts, ParamIDs::mstVolume, "MASTER VOL", true, false, true);
 
     btnSync.onClick = [this]() { if (onSyncButtonClicked) onSyncButtonClicked(); };
 
@@ -44,6 +48,7 @@ TopBarComponent::TopBarComponent(juce::AudioProcessorValueTreeState& apvts, bool
     for (auto* c : { static_cast<juce::Component*>(&btnTabSynth),
                      static_cast<juce::Component*>(&btnTabSequencer),
                      static_cast<juce::Component*>(&btnPlayStop),
+                     static_cast<juce::Component*>(&btnReset),
                      static_cast<juce::Component*>(&bpmPill),
                      static_cast<juce::Component*>(&swingPill),
                      static_cast<juce::Component*>(masterVolKnob.get()),
@@ -179,46 +184,52 @@ void TopBarComponent::paint(juce::Graphics& g)
 
 void TopBarComponent::resized()
 {
-    auto area = getLocalBounds().reduced(10, 8);
+    auto area = getLocalBounds().reduced(10, 6);
     area.removeFromLeft(216); // Space for MFDM - Drum Machine logo
 
+    // Unified 36px control height across tabs, transport, BPM, SWING, SYNC, and presets
+    const int ctrlH = 36;
+
     // 1. Page Tabs: [ SYNTH ] [ SEQUENCER ]
-    const int tabH = 34;
-    auto tabArea = area.removeFromLeft(196).withSizeKeepingCentre(196, tabH);
-    btnTabSynth.setBounds(tabArea.removeFromLeft(86));
+    auto tabArea = area.removeFromLeft(184).withSizeKeepingCentre(184, ctrlH);
+    btnTabSynth.setBounds(tabArea.removeFromLeft(82));
     tabArea.removeFromLeft(6);
     btnTabSequencer.setBounds(tabArea);
 
-    area.removeFromLeft(20);
+    area.removeFromLeft(16);
 
-    // 2. Global Transport + BPM + SWING + MASTER VOL + SYNC
-    btnPlayStop.setBounds(area.removeFromLeft(74).withSizeKeepingCentre(74, 34));
-    area.removeFromLeft(8);
+    // 2. Global Transport (PLAY/STOP + RESET) + BPM + SWING + generous MASTER VOL + SYNC
+    btnPlayStop.setBounds(area.removeFromLeft(64).withSizeKeepingCentre(64, ctrlH));
+    area.removeFromLeft(5);
 
-    bpmPill.setBounds(area.removeFromLeft(74).withSizeKeepingCentre(74, 38));
+    btnReset.setBounds(area.removeFromLeft(56).withSizeKeepingCentre(56, ctrlH));
+    area.removeFromLeft(10);
+
+    bpmPill.setBounds(area.removeFromLeft(68).withSizeKeepingCentre(68, ctrlH));
     area.removeFromLeft(6);
 
-    swingPill.setBounds(area.removeFromLeft(68).withSizeKeepingCentre(68, 38));
-    area.removeFromLeft(6);
+    swingPill.setBounds(area.removeFromLeft(62).withSizeKeepingCentre(62, ctrlH));
+    area.removeFromLeft(12);
 
-    masterVolKnob->setBounds(area.removeFromLeft(64).reduced(2, 0));
-    area.removeFromLeft(8);
+    // Generous breathing room around MASTER VOL knob
+    masterVolKnob->setBounds(area.removeFromLeft(74).reduced(2, 0));
+    area.removeFromLeft(12);
 
-    btnSync.setBounds(area.removeFromLeft(94).withSizeKeepingCentre(94, 34));
-    area.removeFromLeft(20);
+    btnSync.setBounds(area.removeFromLeft(88).withSizeKeepingCentre(88, ctrlH));
+    area.removeFromLeft(16);
 
-    // 3. Preset Manager (right-aligned, fills remaining space comfortably)
-    auto delRect = area.removeFromRight(46).withSizeKeepingCentre(46, 32);
+    // 3. Preset Manager (right-aligned, unified 36px height)
+    auto delRect = area.removeFromRight(44).withSizeKeepingCentre(44, ctrlH);
     area.removeFromRight(4);
-    auto saveAsRect = area.removeFromRight(68).withSizeKeepingCentre(68, 32);
+    auto saveAsRect = area.removeFromRight(66).withSizeKeepingCentre(66, ctrlH);
     area.removeFromRight(4);
-    auto saveRect = area.removeFromRight(54).withSizeKeepingCentre(54, 32);
+    auto saveRect = area.removeFromRight(50).withSizeKeepingCentre(50, ctrlH);
     area.removeFromRight(6);
 
     btnDelete.setBounds(delRect);
     btnSaveAs.setBounds(saveAsRect);
     btnSave.setBounds(saveRect);
-    presetCombo.setBounds(area.withSizeKeepingCentre(area.getWidth(), 32));
+    presetCombo.setBounds(area.withSizeKeepingCentre(area.getWidth(), ctrlH));
 }
 
 } // namespace volt10::ui

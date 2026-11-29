@@ -18,6 +18,7 @@ public:
     // Callbacks wired by PluginEditor
     std::function<void(int pageIndex)> onPageSelected; // 0 = SYNTH, 1 = SEQUENCER
     std::function<void()> onPlayStopClicked;
+    std::function<void()> onResetClicked;
     std::function<void(float bpm)> onBpmChanged;
     std::function<void(float swingPct)> onSwingChanged;
     std::function<void()> onSyncButtonClicked;
@@ -51,6 +52,7 @@ private:
 
     // Global transport
     juce::TextButton btnPlayStop { "PLAY" };
+    juce::TextButton btnReset    { "RESET" };
     DraggableValuePill bpmPill   { "BPM", 30.0, 300.0, 0.5, 120.0, {}, 1, false };
     DraggableValuePill swingPill { "SWING", 0.0, 75.0, 1.0, 0.0, "%", 0, false };
     std::unique_ptr<VoltKnob> masterVolKnob;

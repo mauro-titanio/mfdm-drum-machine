@@ -30,10 +30,12 @@ Volt10AudioProcessor::Volt10AudioProcessor()
                            panL[static_cast<size_t>(i)],
                            panR[static_cast<size_t>(i)]);
 
-    // Seed 3 factory presets if Presets folder is empty and load first preset
+    // Seed factory presets (including 00 - Init) and load 01 - Industrial Drive if available
     presetManager.ensureFactoryPresetsExist();
     const auto available = presetManager.listPresetNames();
-    if (!available.isEmpty())
+    if (available.contains("01 - Industrial Drive"))
+        presetManager.loadPreset("01 - Industrial Drive", apvts, sequencerState);
+    else if (!available.isEmpty())
         presetManager.loadPreset(available[0], apvts, sequencerState);
 
     // Load user cymbal samples automatically if directory exists
@@ -365,7 +367,7 @@ void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             if (ev.voiceIndex >= 0 && ev.voiceIndex < kNumVoices)
             {
                 const int note = kVoiceMidiNotes[static_cast<size_t>(ev.voiceIndex)];
-                const uint8_t vel = static_cast<uint8_t>(ev.accented ? 120 : 84);
+                const uint8_t vel = static_cast<uint8_t>(std::clamp(std::lround(ev.velocity * 127.0f), 1L, 127L));
                 midiOutScratch.addEvent(juce::MidiMessage::noteOn(1, note, vel), ev.sampleOffset);
             }
         });

@@ -68,6 +68,7 @@ public:
     // Global Transport & Sync API (RT-safe via atomics)
     void pressPlayStop();
     void setPlaying(bool playing);
+    void resetAllTrackPlayheads() noexcept { sequencerState.requestReset(); }
     bool isTransportPlaying() const noexcept { return clockEngine.isPlaying(); }
 
     void setAbletonLinkEnabled(bool enabled);

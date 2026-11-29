@@ -50,6 +50,12 @@ void Volt10AudioProcessorEditor::wireTopBar()
     topBar->onPageSelected = [this](int idx) { showPage(idx); };
 
     topBar->onPlayStopClicked = [this]() { processorRef.pressPlayStop(); };
+    topBar->onResetClicked    = [this]()
+    {
+        processorRef.resetAllTrackPlayheads();
+        if (activePage == 1)
+            drumGridPanel->refreshFromState();
+    };
     topBar->onBpmChanged      = [this](float bpm) { processorRef.setBpmValue(bpm); };
     topBar->onSwingChanged    = [this](float sw)  { processorRef.setSwingValue(sw); };
 
@@ -153,7 +159,7 @@ void Volt10AudioProcessorEditor::paint(juce::Graphics& g)
 void Volt10AudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced(8, 8);
-    topBar->setBounds(area.removeFromTop(62));
+    topBar->setBounds(area.removeFromTop(68));
     area.removeFromTop(6);
 
     // Both pages share the exact full main content region cleanly

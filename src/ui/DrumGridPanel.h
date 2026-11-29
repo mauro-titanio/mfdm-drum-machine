@@ -12,6 +12,7 @@ namespace volt10::ui
 enum class GridEditMode
 {
     Trigger = 0,
+    Velocity,
     Accent,
     Probability,
     Ratchet
@@ -35,6 +36,7 @@ public:
 private:
     bool hitTestCell(juce::Point<int> pt, int& outRow, int& outCol) const noexcept;
     juce::Rectangle<float> getCellRect(int row, int col) const noexcept;
+    float verticalLevelInCell(int row, int yPx) const noexcept;
 
     seq::GridSequencerState& state;
     GridEditMode editMode = GridEditMode::Trigger;
@@ -44,9 +46,10 @@ private:
     int dragStartY = 0;
     uint8_t dragStartProb = 100;
     uint8_t dragStartRatchet = 1;
+    float   dragStartVel = 0.80f;
     bool paintTargetActive = true;
-    bool draggingVerticalProb = false;
-    bool draggingVerticalRatchet = false;
+    bool paintTargetAccent = true;
+    bool draggingVerticalValue = false;
 };
 
 // Complete Page 2 (SEQUENCER): Sub-toolbar + 10 Track Rows (Controls + 32-Step Polyrhythmic Grid)
@@ -67,16 +70,19 @@ private:
         juce::TextButton btnMute  { "M" };
         juce::TextButton btnSolo  { "S" };
         std::unique_ptr<DraggableValuePill> stepsPill;
-        juce::TextButton btnClear { "CLR" };
+        juce::TextButton btnClear { "X" };
         int auditionFlashTicks = 0;
     };
 
     void setEditMode(GridEditMode m);
+    juce::String getModeHelpText() const;
 
     seq::GridSequencerState& state;
+    GridEditMode currentMode = GridEditMode::Trigger;
 
-    // Sub-toolbar
+    // Sub-toolbar: 5 functional edit modes + Randomize + Clear All
     juce::TextButton btnModeTrig    { "TRIG" };
+    juce::TextButton btnModeVel     { "VEL" };
     juce::TextButton btnModeAccent  { "ACCENT" };
     juce::TextButton btnModeProb    { "PROB" };
     juce::TextButton btnModeRatchet { "RATCHET" };
@@ -87,7 +93,7 @@ private:
     DrumGridCanvas gridCanvas;
 
     uint32_t randomSeedCounter = 0x13572468u;
-    static constexpr int kLeftControlsWidth = 232;
+    static constexpr int kLeftControlsWidth = 252;
     static constexpr int kSubBarHeight      = 36;
     static constexpr int kRulerHeight       = 22;
 };

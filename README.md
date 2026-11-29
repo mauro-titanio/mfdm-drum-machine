@@ -12,11 +12,11 @@
 
 ### Barra Superior Persistente (siempre visible)
 - Identidad **`MFDM - Drum Machine`** y selector instantáneo de vista **`[ SYNTH ]`** / **`[ SEQUENCER ]`** sin interrupción de audio.
-- Transporte global: `PLAY / STOP`, `BPM` arrastrable (`30`–`300`), `SWING` global (`0%`–`75%`) y `MASTER VOL`.
+- Transporte global: `PLAY / STOP`, `RESET` (resincroniza al instante las 10 pistas polirrítmicas al paso 1 sin detener la reproducción), `BPM` arrastrable (`30`–`300`), `SWING` global (`0%`–`75%`) y `MASTER VOL`.
 - Sincronización:
   - **Standalone:** botón `LINK` (Ableton Link SDK `4.1.1`) con contador de peers en vivo + reloj interno.
   - **VST3 / AU:** selector `HOST SYNC` / `INT CLOCK` sincronizado *sample-accurate* con `AudioPlayHead`.
-- **Gestor de Presets completo:** desplegable + `SAVE`, `SAVE AS` y `DEL` en formato JSON (`~/Library/Application Support/MFDM - Drum Machine/Presets/`), guardando todos los parámetros de síntesis, sección Master, patrón completo de 10 pistas, longitudes `STEPS`, `Accent`, `Probability`, `Ratchet`, `BPM` y `Swing`. Incluye 3 presets de fábrica iniciales.
+- **Gestor de Presets completo:** desplegable + `SAVE`, `SAVE AS` y `DEL` en formato JSON (`~/Library/Application Support/MFDM - Drum Machine/Presets/`), guardando todos los parámetros de síntesis, sección Master, patrón completo de 10 pistas, longitudes `STEPS`, `Velocity`, `Accent`, `Probability`, `Ratchet`, `BPM` y `Swing`. Incluye **14 presets de fábrica** (`00 - Init` limpio + 3 kits originales + 10 beats clásicos desde `04 - Blue Monday` hasta `13 - Berlin Dub`).
 
 ### Página 1 — `[ SYNTH ]`
 Paneles analógicos virtuales de las 10 voces + sección Master estéreo (con oversampling 2x en voces no lineales y 4x en Master Drive):
@@ -33,12 +33,13 @@ Paneles analógicos virtuales de las 10 voces + sección Master estéreo (con ov
 ### Página 2 — `[ SEQUENCER ]`
 Secuenciador polirrítmico multipista tipo Drum Grid (100% *lock-free* y *sample-accurate* dentro de `processBlock`):
 - **10 pistas simultáneas:** `BD1`, `BD2`, `MACHINE`, `SNARE`, `CLAP`, `RIM`, `OH`, `CH`, `CRASH`, `RIDE`.
-- **Columna de pista:** clic en nombre para audición manual, `M` (Mute), `S` (Solo), longitud individual **`STEPS`** (`1`–`32`, incluyendo impares como `5`, `7`, `11`, `13`) y `CLR`.
-- **Rejilla de 32 pasos** con playhead independiente por fila:
-  - Clic izquierdo: activar / desactivar paso (arrastrar horizontalmente para pintar).
-  - `Shift + clic` (o modo `ACCENT`): alternar **Accent** (amarillo brillante vs ámbar normal).
-  - Arrastrar verticalmente (o modo `PROB`): ajustar **Probabilidad (`10%–100%`)**, visible como barra vertical.
-  - Clic derecho / rueda (o modo `RATCHET`): ajustar **Ratchet (`1x–8x`)**.
+- **Columna de pista:** clic en nombre para audición manual, `M` (Mute), `S` (Solo), longitud individual **`STEPS`** (`- [N] +` de `1`–`32`, incluyendo impares como `5`, `7`, `11`, `13`) y `X` (limpiar pista).
+- **Rejilla de 32 pasos** con playhead independiente por fila y **5 modos funcionales**:
+  - **`TRIG`**: clic izquierdo activa/desactiva paso (arrastre horizontal pinta/borra).
+  - **`VEL`**: clic o arrastre vertical ajusta la **Velocity (`1%–100%`)** con barra vertical de nivel.
+  - **`ACCENT`**: clic alterna **Accent** (amarillo brillante + boost dinámico).
+  - **`PROB`**: clic o arrastre vertical ajusta **Probabilidad (`10%–100%`)** con barra y porcentaje.
+  - **`RATCHET`**: clic, arrastre vertical o rueda ajusta **Ratchet (`1x–8x`)** con badge y subdivisiones.
 - Utilidades rápidas: `RANDOMIZE` sutil y `CLEAR ALL`.
 
 ---

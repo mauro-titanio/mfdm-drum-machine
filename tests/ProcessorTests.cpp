@@ -153,7 +153,7 @@ bool runProcessorIntegrationTests(std::string& errOut)
         p1.setBpmValue(142.5f);
         p1.setSwingValue(28.0f);
         p1.getSequencerState().setTrackLength(3, 11);
-        p1.getSequencerState().setStep(3, 9, { true, true, 75, 4 });
+        p1.getSequencerState().setStep(3, 9, { true, true, 75, 4, 0.42f });
 
         juce::MemoryBlock state;
         p1.getStateInformation(state);
@@ -166,7 +166,8 @@ bool runProcessorIntegrationTests(std::string& errOut)
             std::abs(p2.getSwingValue() - 28.0f) > 0.5f ||
             p2.getSequencerState().getTrackLength(3) != 11 ||
             !restoredSt.active || !restoredSt.accent ||
-            restoredSt.probability != 75 || restoredSt.ratchet != 4)
+            restoredSt.probability != 75 || restoredSt.ratchet != 4 ||
+            std::abs(restoredSt.velocity - 0.42f) > 0.02f)
         {
             errOut = "Processor state save/load round-trip failed";
             return false;

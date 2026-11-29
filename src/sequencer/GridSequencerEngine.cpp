@@ -60,14 +60,23 @@ void GridSequencerEngine::processBlock(GridSequencerState& state,
         for (int t = 0; t < kNumVoices; ++t)
         {
             if ((manualMask & static_cast<uint16_t>(1u << t)) != 0)
-                onTrigger(TriggerEvent{ 0, t, 1.0f, true });
+                onTrigger(TriggerEvent{ 0, t, 0.90f, true });
         }
     }
 
-    if (state.consumeReset())
+    // 2. Lock-free, sample-accurate RESET: snaps all 10 tracks to step 0 simultaneously
+    // WITHOUT stopping playback if currently running!
+    const bool liveReset = state.consumeReset();
+    if (liveReset)
     {
         currentStepPos = 0.0;
         sessionSalt = sessionSalt * 1664525u + 1013904223u;
+        if (!isPlaying)
+        {
+            state.clearAllPlayheads();
+            wasPlaying = false;
+            return;
+        }
     }
 
     if (!isPlaying || numSamples <= 0)
@@ -86,11 +95,11 @@ void GridSequencerEngine::processBlock(GridSequencerState& state,
 
     const double deltaSteps = deltaPpq * 4.0; // 1 quarter note = 4 sixteenth steps
 
-    if (!wasPlaying || jumpedDiscontinuously)
+    if (!liveReset && (!wasPlaying || jumpedDiscontinuously))
     {
         currentStepPos = startPpq * 4.0;
-        wasPlaying = true;
     }
+    wasPlaying = true;
 
     const double pos0 = currentStepPos;
     const double pos1 = pos0 + deltaSteps;
@@ -99,7 +108,6 @@ void GridSequencerEngine::processBlock(GridSequencerState& state,
     // Global swing (0..75%): delays odd 16th steps up to +0.375 of a step
     const double swingShift = std::clamp(static_cast<double>(globalSwingPercent), 0.0, 75.0) * 0.005;
 
-    // Candidate logical step range covering swing lookback and multi-step blocks
     const int64_t nMin = static_cast<int64_t>(std::floor(pos0)) - 1;
     const int64_t nMax = static_cast<int64_t>(std::ceil(pos1)) + 1;
     const int64_t nominalNow = static_cast<int64_t>(std::floor(pos1));
@@ -107,7 +115,7 @@ void GridSequencerEngine::processBlock(GridSequencerState& state,
     for (int t = 0; t < kNumVoices; ++t)
     {
         const int trackLen = state.getTrackLength(t);
-        // Publish real-time independent polyrhythmic playhead for this row
+        // Independent polyrhythmic playhead always wrapped strictly inside [0, trackLen - 1]
         state.setPlayheadStep(t, positiveMod(nominalNow, trackLen));
 
         if (!state.isTrackAudible(t))
@@ -125,12 +133,14 @@ void GridSequencerEngine::processBlock(GridSequencerState& state,
             const int numRatchets = std::clamp<int>(cell.ratchet, 1, 8);
             const double ratchetSpan = 1.0 / static_cast<double>(numRatchets);
 
-            // Fast bounding-box reject before hashing probability
             if (baseTrig + 1.0 < pos0 || baseTrig >= pos1)
                 continue;
 
             if (!evaluateProbability(cell.probability, t, n, sessionSalt))
                 continue;
+
+            const float baseVel = std::clamp(cell.velocity, 0.01f, 1.0f);
+            const float outVel  = cell.accent ? std::min(1.0f, baseVel * 1.25f) : (baseVel * 0.85f);
 
             for (int r = 0; r < numRatchets; ++r)
             {
@@ -141,10 +151,7 @@ void GridSequencerEngine::processBlock(GridSequencerState& state,
                     const int sampleOff = std::clamp(static_cast<int>(std::llround(rel * static_cast<double>(numSamples))),
                                                      0, numSamples - 1);
                     if (onTrigger)
-                    {
-                        const float vel = cell.accent ? 1.0f : 0.72f;
-                        onTrigger(TriggerEvent{ sampleOff, t, vel, cell.accent });
-                    }
+                        onTrigger(TriggerEvent{ sampleOff, t, outVel, cell.accent });
                 }
             }
         }

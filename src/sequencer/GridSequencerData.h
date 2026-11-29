@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 
 namespace volt10::seq
@@ -16,8 +17,9 @@ struct GridStep
 {
     bool    active      = false;
     bool    accent      = false;
-    uint8_t probability = 100; // 10..100 (%)
-    uint8_t ratchet     = 1;   // 1..8 (1x..8x)
+    uint8_t probability = 100;   // 10..100 (%)
+    uint8_t ratchet     = 1;     // 1..8 (1x..8x)
+    float   velocity    = 0.80f; // 0.01..1.00 (default 0.80)
 
     uint32_t pack() const noexcept
     {
@@ -25,16 +27,19 @@ struct GridStep
         const uint32_t c = accent ? 1u : 0u;
         const uint32_t p = static_cast<uint32_t>(std::clamp<int>(probability, 10, 100));
         const uint32_t r = static_cast<uint32_t>(std::clamp<int>(ratchet, 1, 8));
-        return a | (c << 1) | (p << 2) | (r << 10);
+        const uint32_t v = static_cast<uint32_t>(std::clamp<int>(static_cast<int>(std::lround(velocity * 100.0f)), 1, 100));
+        return a | (c << 1) | (p << 2) | (r << 9) | (v << 13);
     }
 
-    static GridStep unpack(uint32_t v) noexcept
+    static GridStep unpack(uint32_t raw) noexcept
     {
         GridStep s;
-        s.active      = (v & 0x1u) != 0u;
-        s.accent      = (v & 0x2u) != 0u;
-        s.probability = static_cast<uint8_t>(std::clamp<int>(static_cast<int>((v >> 2) & 0x7Fu), 10, 100));
-        s.ratchet     = static_cast<uint8_t>(std::clamp<int>(static_cast<int>((v >> 10) & 0x0Fu), 1, 8));
+        s.active      = (raw & 0x1u) != 0u;
+        s.accent      = (raw & 0x2u) != 0u;
+        s.probability = static_cast<uint8_t>(std::clamp<int>(static_cast<int>((raw >> 2) & 0x7Fu), 10, 100));
+        s.ratchet     = static_cast<uint8_t>(std::clamp<int>(static_cast<int>((raw >> 9) & 0x0Fu), 1, 8));
+        const int vPct = std::clamp<int>(static_cast<int>((raw >> 13) & 0x7Fu), 1, 100);
+        s.velocity    = static_cast<float>(vPct) * 0.01f;
         return s;
     }
 };
@@ -95,7 +100,13 @@ public:
     {
         if (track < 0 || track >= kNumVoices)
             return;
-        trackLengths[static_cast<size_t>(track)].store(std::clamp(len, 1, kGridMaxSteps), std::memory_order_release);
+        const int clamped = std::clamp(len, 1, kGridMaxSteps);
+        trackLengths[static_cast<size_t>(track)].store(clamped, std::memory_order_release);
+
+        // Wrap playhead immediately if it currently sits outside the shortened track range
+        const int curPh = playheadSteps[static_cast<size_t>(track)].load(std::memory_order_relaxed);
+        if (curPh >= clamped)
+            playheadSteps[static_cast<size_t>(track)].store(curPh % clamped, std::memory_order_relaxed);
     }
 
     void clearTrack(int track) noexcept
@@ -214,18 +225,8 @@ public:
         dsp::FastRandom rng(seed ? seed : 0x517CC1B7u);
         clearAll();
 
-        // Musical per-voice base densities
         static constexpr std::array<float, kNumVoices> kDensity = {
-            0.28f, // BD1
-            0.14f, // BD2
-            0.22f, // Machine
-            0.18f, // Snare
-            0.14f, // Clap
-            0.20f, // Rimshot
-            0.22f, // OH
-            0.52f, // CH
-            0.07f, // Crash
-            0.24f  // Ride
+            0.28f, 0.14f, 0.22f, 0.18f, 0.14f, 0.20f, 0.22f, 0.52f, 0.07f, 0.24f
         };
 
         for (int t = 0; t < kNumVoices; ++t)
@@ -234,7 +235,6 @@ public:
             for (int s = 0; s < len; ++s)
             {
                 float prob = kDensity[static_cast<size_t>(t)];
-                // Bias downbeats for BD1 and backbeats for Snare/Clap
                 if (t == VoiceBD1 && (s % 4 == 0)) prob = 0.85f;
                 if (t == VoiceSnare && (s % 8 == 4)) prob = 0.85f;
                 if (t == VoiceOH && (s % 4 == 2)) prob = 0.65f;
@@ -245,12 +245,12 @@ public:
                     GridStep st;
                     st.active = true;
                     st.accent = (s % 4 == 0) ? (rng.nextUnipolar() < 0.7f) : (rng.nextUnipolar() < 0.22f);
-                    // Subtle variation in probability & occasional 2x/3x ratchet on hats/percussion
+                    st.velocity = (s % 4 == 0) ? 0.90f : (0.55f + 0.35f * rng.nextUnipolar());
                     st.probability = (rng.nextUnipolar() < 0.25f)
                         ? static_cast<uint8_t>(50 + (rng.nextU32() % 5) * 10)
                         : 100;
                     if ((t == VoiceCH || t == VoiceRimshot || t == VoiceMachine) && rng.nextUnipolar() < 0.12f)
-                        st.ratchet = static_cast<uint8_t>(2 + (rng.nextU32() % 3)); // 2x..4x
+                        st.ratchet = static_cast<uint8_t>(2 + (rng.nextU32() % 3));
                     else
                         st.ratchet = 1;
                     setStep(t, s, st);
