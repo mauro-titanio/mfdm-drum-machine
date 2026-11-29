@@ -14,8 +14,8 @@
 #include "dsp/CymbalSampleBank.h"
 #include "dsp/CymbalsVoice.h"
 #include "dsp/MasterSection.h"
-#include "sequencer/SequencerEngine.h"
-#include "sequencer/PatternStorage.h"
+#include "sequencer/GridSequencerEngine.h"
+#include "presets/PresetManager.h"
 #include "sync/ClockEngine.h"
 
 #include <array>
@@ -25,8 +25,7 @@
 namespace volt10
 {
 
-class Volt10AudioProcessor : public juce::AudioProcessor,
-                             private juce::Timer
+class Volt10AudioProcessor : public juce::AudioProcessor
 {
 public:
     Volt10AudioProcessor();
@@ -42,7 +41,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "VOLT-10"; }
+    const juce::String getName() const override { return "MFDM - Drum Machine"; }
 
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
@@ -58,86 +57,54 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    // Accessors
-    juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
+    // Core Accessors
+    juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
+    seq::GridSequencerState& getSequencerState() noexcept { return sequencerState; }
+    const seq::GridSequencerState& getSequencerState() const noexcept { return sequencerState; }
+    presets::PresetManager& getPresetManager() noexcept { return presetManager; }
+
     bool isStandalone() const noexcept { return wrapperType == wrapperType_Standalone; }
 
-    // Sync & Transport API (message thread)
-    void pressStartPause();
-    void pressStopReset();
+    // Global Transport & Sync API (RT-safe via atomics)
+    void pressPlayStop();
+    void setPlaying(bool playing);
+    bool isTransportPlaying() const noexcept { return clockEngine.isPlaying(); }
+
     void setAbletonLinkEnabled(bool enabled);
     bool isAbletonLinkEnabled() const noexcept { return clockEngine.getLinkBridge().isEnabled(); }
     std::size_t getLinkPeerCount() const noexcept { return clockEngine.getLinkBridge().getNumPeers(); }
-    void setSyncModeIndex(int idx);
-    int getSyncModeIndex() const noexcept;
-    void setBpmValue(float newBpm);
-    float getEffectiveBpm() const noexcept { return static_cast<float>(clockEngine.getEffectiveBpm()); }
-    bool isTransportPlaying() const noexcept { return clockEngine.isPlaying(); }
+
+    void setHostSyncEnabled(bool enabled);
+    bool isHostSyncEnabled() const noexcept;
     bool isHostLocked() const noexcept { return clockEngine.isHostLocked(); }
+
+    void setBpmValue(float newBpm);
+    float getBpmValue() const noexcept;
+    float getEffectiveBpm() const noexcept { return static_cast<float>(clockEngine.getEffectiveBpm()); }
+
+    void setSwingValue(float newSwingPct);
+    float getSwingValue() const noexcept;
 
     // Master Telemetry
     float getMasterGainReductionDb() const noexcept { return masterSection.getGainReductionDb(); }
 
-    // Sequencer & Memory API (message thread)
-    seq::SequencerMemory& getMemory() noexcept { return memory; }
-    const seq::SequencerMemory& getMemory() const noexcept { return memory; }
-    seq::PatternData& getUiWorkingPattern() noexcept { return uiWorkingPattern; }
-    const seq::PatternData& getUiWorkingPattern() const noexcept { return uiWorkingPattern; }
-    seq::SequencerEngine& getSequencerEngine() noexcept { return sequencer; }
-
-    void selectBank(int bankIdx);
-    void selectPattern(int patIdx, bool immediate = true);
-    void saveCurrentPatternToSlot(int bankIdx, int patIdx);
-    void reloadCurrentPattern();
-    void clearTrack(int trackIdx);
-    void clearPattern(int patIdx);
-
-    void updateStep(int trackIdx, int stepIdx, const seq::StepData& st);
-    void setTrackLength(int trackIdx, int length);
-    void setMasterLength(int length);
-    void setTrackScale(int trackIdx, seq::ScaleDivision scale);
-    void setTrackDirection(int trackIdx, seq::PlayDirection dir);
-    void setTrackShuffle(int trackIdx, int shuffle0To15);
-    void resetAllTracks();
-    void resetSingleTrack(int trackIdx);
-
-    void setMuteMask(uint16_t mask);
-    uint16_t getMuteMask() const noexcept { return uiMuteMask; }
-    void setSoloMask(uint16_t mask);
-    uint16_t getSoloMask() const noexcept { return uiSoloMask; }
-    void setRollState(uint16_t mask, seq::RollRate rate);
-
-    void triggerVoiceManual(int voiceIdx, bool accented, bool recordIfTap);
-
-    // Song Mode API
-    void setSongModeEnabled(bool enabled, int songIdx);
-    bool isSongModeEnabled() const noexcept { return uiSongModeEnabled; }
-    void saveSong(int songIdx, const seq::SongData& song);
-    void clearSong(int songIdx);
-
-    // Config, Samples & Backup API
-    void applyConfig(const seq::SequencerConfig& cfg);
+    // User Cymbal Samples
     dsp::CymbalSampleBank::LoadReport loadUserCymbalSamples(const juce::File& rootDir);
-    bool saveBackupFile(const juce::File& file);
-    bool loadBackupFile(const juce::File& file);
-    void factoryResetMemory();
 
-    // Standalone CoreMIDI Out device helper
-    void openStandaloneMidiOutput(const juce::String& deviceId);
-    juce::String getActiveStandaloneMidiOutputId() const { return activeMidiOutId; }
+    // Preset Helpers
+    bool saveCurrentPreset();
+    bool savePresetAs(const juce::String& name);
+    bool loadPresetByName(const juce::String& name);
+    bool deletePresetByName(const juce::String& name);
 
 private:
     static BusesProperties createBusProperties();
     void cacheParameterPointers();
-    void pushBankAndWorkingToAudio();
-    void pushStepCommand(int trackIdx, int stepIdx, const seq::StepData& st);
     void triggerVoiceInternal(int voiceIdx, float velocity, bool accented, int hhMode) noexcept;
-    void enqueueStandaloneMidiOut(const juce::MidiMessage& msg) noexcept;
-    void timerCallback() override;
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // Cached atomic parameter pointers (zero lookup overhead in processBlock)
+    // Cached raw atomic parameter pointers (zero lookup overhead in processBlock)
     struct CachedParams
     {
         std::atomic<float>* bd1Pitch = nullptr;
@@ -218,11 +185,12 @@ private:
         std::atomic<float>* mstDriveBlend = nullptr;
         std::atomic<float>* mstVolume = nullptr;
 
-        std::atomic<float>* syncMode = nullptr;
+        std::atomic<float>* hostSync = nullptr;
         std::atomic<float>* bpm = nullptr;
+        std::atomic<float>* swing = nullptr;
     } params;
 
-    // DSP voices & master
+    // 10 DSP Voices + Master Section (untouched synthesis core)
     dsp::BassDrum1Voice bd1Voice;
     dsp::BassDrum2Voice bd2Voice;
     dsp::MachineVoice   machineVoice;
@@ -237,38 +205,16 @@ private:
     std::array<float, kNumVoices> panL{};
     std::array<float, kNumVoices> panR{};
 
-    // Sequencer & Sync
-    seq::SequencerMemory memory{};
-    seq::PatternData uiWorkingPattern{};
-    seq::SequencerEngine sequencer;
+    // Lock-free Sequencer, Clock, and Preset Manager
+    seq::GridSequencerState sequencerState;
+    seq::GridSequencerEngine sequencerEngine;
     sync::ClockEngine clockEngine;
-
-    uint16_t uiMuteMask = 0;
-    uint16_t uiSoloMask = 0;
-    bool uiSongModeEnabled = false;
-
-    // Atomic MIDI config mirrors for RT audio thread
-    std::atomic<uint8_t> rtMidiInChannel{ 1 };
-    std::atomic<uint8_t> rtMidiOutChannel{ 2 };
-    std::atomic<uint8_t> rtMidiClockOutMode{ 1 };
+    presets::PresetManager presetManager;
 
     // Pre-allocated RT scratch storage (zero heap allocs in processBlock)
     static constexpr size_t kMaxBlockEvents = 256;
     std::array<seq::TriggerEvent, kMaxBlockEvents> blockEvents{};
     juce::MidiBuffer midiOutScratch;
-
-    // Lock-free SPSC ring buffer for Standalone CoreMIDI Out
-    struct RawMidiMsg
-    {
-        uint8_t data[3]{ 0, 0, 0 };
-        uint8_t size = 0;
-    };
-    static constexpr size_t kMidiOutFifoSize = 512;
-    std::array<RawMidiMsg, kMidiOutFifoSize> standaloneMidiFifo{};
-    std::atomic<uint32_t> midiFifoWrite{ 0 };
-    std::atomic<uint32_t> midiFifoRead{ 0 };
-    std::unique_ptr<juce::MidiOutput> standaloneMidiOut;
-    juce::String activeMidiOutId;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Volt10AudioProcessor)
 };

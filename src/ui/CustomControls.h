@@ -206,4 +206,47 @@ private:
     float intensity = 0.0f;
 };
 
+// =============================================================================
+// DraggableValuePill: Compact dark industrial numeric control (BPM, SWING, STEPS)
+// =============================================================================
+class DraggableValuePill : public juce::Component
+{
+public:
+    DraggableValuePill(const juce::String& labelText,
+                       double minVal,
+                       double maxVal,
+                       double stepVal,
+                       double defaultVal,
+                       const juce::String& suffixText = {},
+                       int decimalPlaces = 0,
+                       bool showStepButtons = false);
+
+    void setValue(double newVal, bool notify = false);
+    double getValue() const noexcept { return value; }
+    void setHighlight(bool hi) { if (highlighted != hi) { highlighted = hi; repaint(); } }
+
+    std::function<void(double)> onValueChanged;
+
+    void paint(juce::Graphics& g) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+
+private:
+    juce::String label;
+    juce::String suffix;
+    double minValue = 0.0;
+    double maxValue = 100.0;
+    double stepSize = 1.0;
+    double defaultValue = 0.0;
+    double value = 0.0;
+    int decimals = 0;
+    bool stepButtons = false;
+    bool highlighted = false;
+
+    double dragStartValue = 0.0;
+    int dragStartY = 0;
+};
+
 } // namespace volt10::ui

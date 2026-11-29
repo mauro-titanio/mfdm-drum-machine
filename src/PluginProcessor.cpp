@@ -20,7 +20,7 @@ juce::AudioProcessor::BusesProperties Volt10AudioProcessor::createBusProperties(
 
 Volt10AudioProcessor::Volt10AudioProcessor()
     : AudioProcessor(createBusProperties()),
-      apvts(*this, nullptr, "VOLT10_STATE", createParameterLayout()),
+      apvts(*this, nullptr, "MFDM_STATE", createParameterLayout()),
       clockEngine(wrapperType == wrapperType_Standalone)
 {
     cacheParameterPointers();
@@ -30,48 +30,25 @@ Volt10AudioProcessor::Volt10AudioProcessor()
                            panL[static_cast<size_t>(i)],
                            panR[static_cast<size_t>(i)]);
 
-    // Default Sync Mode: Standalone -> Internal (1), Plugin -> Host (0)
-    if (isStandalone())
+    // Seed 3 factory presets if Presets folder is empty and load first preset
+    presetManager.ensureFactoryPresetsExist();
+    const auto available = presetManager.listPresetNames();
+    if (!available.isEmpty())
+        presetManager.loadPreset(available[0], apvts, sequencerState);
+
+    // Load user cymbal samples automatically if directory exists
+    const auto sampleDir = dsp::CymbalSampleBank::getDefaultUserSamplesDirectory();
+    if (sampleDir.isDirectory())
     {
-        if (auto* p = apvts.getParameter(ParamIDs::syncMode))
-            p->setValueNotifyingHost(p->convertTo0to1(1.0f));
+        auto rep = cymbalBank.loadUserSamplesFromFolder(sampleDir);
+        if (rep.crashLoaded > 0 || rep.rideLoaded > 0)
+            cymbalBank.setUseUserSamples(true);
     }
-
-    // Initialize factory pattern & load standalone persisted memory if present
-    seq::populateFactoryDemoPattern(memory);
-    if (isStandalone())
-    {
-        auto memFile = seq::PatternStorage::getDefaultMemoryFile();
-        if (memFile.existsAsFile())
-        {
-            seq::SequencerMemory loaded{};
-            if (seq::PatternStorage::loadBackupFromFile(memFile, loaded) && loaded.config.lastPatternLoad)
-                memory = loaded;
-        }
-        // Load user cymbal samples automatically if directory exists
-        const auto sampleDir = dsp::CymbalSampleBank::getDefaultUserSamplesDirectory();
-        if (sampleDir.isDirectory())
-        {
-            cymbalBank.loadUserSamplesFromFolder(sampleDir);
-            cymbalBank.setUseUserSamples(memory.config.useUserSamples);
-        }
-    }
-
-    uiWorkingPattern = memory.banks[memory.activeBank].patterns[memory.activePattern];
-    applyConfig(memory.config);
-    pushBankAndWorkingToAudio();
-
-    if (isStandalone())
-        startTimer(5); // 200 Hz flush of lock-free CoreMIDI Out queue
 }
 
 Volt10AudioProcessor::~Volt10AudioProcessor()
 {
-    stopTimer();
     clockEngine.getLinkBridge().setEnabled(false);
-
-    if (isStandalone())
-        seq::PatternStorage::saveBackupToFile(memory, seq::PatternStorage::getDefaultMemoryFile());
 }
 
 void Volt10AudioProcessor::cacheParameterPointers()
@@ -157,8 +134,9 @@ void Volt10AudioProcessor::cacheParameterPointers()
     params.mstDriveBlend  = g(mstDriveBlend);
     params.mstVolume      = g(mstVolume);
 
-    params.syncMode       = g(syncMode);
+    params.hostSync       = g(hostSync);
     params.bpm            = g(bpm);
+    params.swing          = g(swing);
 }
 
 void Volt10AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -174,6 +152,7 @@ void Volt10AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     masterSection.prepare(sampleRate, samplesPerBlock);
 
     clockEngine.prepare(sampleRate);
+    sequencerEngine.reset();
     midiOutScratch.ensureSize(4096);
 }
 
@@ -188,6 +167,7 @@ void Volt10AudioProcessor::releaseResources()
     hiHatsVoice.reset();
     cymbalsVoice.reset();
     masterSection.reset();
+    sequencerState.clearAllPlayheads();
 }
 
 bool Volt10AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -222,44 +202,6 @@ void Volt10AudioProcessor::triggerVoiceInternal(int voiceIdx, float velocity, bo
         case VoiceRide:    cymbalsVoice.triggerRide(velocity, accented); break;
         default: break;
     }
-}
-
-void Volt10AudioProcessor::enqueueStandaloneMidiOut(const juce::MidiMessage& msg) noexcept
-{
-    const int sz = msg.getRawDataSize();
-    if (sz <= 0 || sz > 3)
-        return;
-
-    const uint32_t w = midiFifoWrite.load(std::memory_order_relaxed);
-    const uint32_t nextW = (w + 1u) % kMidiOutFifoSize;
-    if (nextW == midiFifoRead.load(std::memory_order_acquire))
-        return;
-
-    RawMidiMsg raw;
-    raw.size = static_cast<uint8_t>(sz);
-    const auto* src = msg.getRawData();
-    for (int i = 0; i < sz; ++i)
-        raw.data[i] = src[i];
-
-    standaloneMidiFifo[w] = raw;
-    midiFifoWrite.store(nextW, std::memory_order_release);
-}
-
-void Volt10AudioProcessor::timerCallback()
-{
-    if (!standaloneMidiOut)
-        return;
-
-    uint32_t r = midiFifoRead.load(std::memory_order_relaxed);
-    const uint32_t w = midiFifoWrite.load(std::memory_order_acquire);
-    while (r != w)
-    {
-        const auto& m = standaloneMidiFifo[r];
-        if (m.size > 0 && m.size <= 3)
-            standaloneMidiOut->sendMessageNow(juce::MidiMessage(m.data, m.size));
-        r = (r + 1u) % kMidiOutFifoSize;
-    }
-    midiFifoRead.store(r, std::memory_order_release);
 }
 
 void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -375,89 +317,58 @@ void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         loadF(params.mstVolume, 0.80f)
     };
 
-    const int rawSyncIdx = std::clamp(static_cast<int>(std::lround(loadF(params.syncMode, 0.0f))), 0, 3);
-    sync::ClockSource clkSource = static_cast<sync::ClockSource>(rawSyncIdx);
-    if (isStandalone() && clkSource == sync::ClockSource::Host)
-        clkSource = clockEngine.getLinkBridge().isEnabled() ? sync::ClockSource::Link : sync::ClockSource::Internal;
-    else if (!isStandalone() && (clkSource == sync::ClockSource::Link || clkSource == sync::ClockSource::Midi))
-        clkSource = sync::ClockSource::Host;
-
+    const bool hostSyncOn  = loadF(params.hostSync, 1.0f) >= 0.5f;
     const double internalBpm = static_cast<double>(loadF(params.bpm, 120.0f));
+    const float globalSwing = loadF(params.swing, 0.0f);
 
     // -------------------------------------------------------------------------
-    // 2. Collect Triggers from Incoming MIDI (36..45) & Sequencer (Sample-Accurate)
+    // 2. Collect Sample-Accurate Triggers: Incoming MIDI (36..45) + GridSequencer
     // -------------------------------------------------------------------------
     size_t numEvents = 0;
-    const uint8_t midiInCh  = rtMidiInChannel.load(std::memory_order_relaxed);
-    const uint8_t midiOutCh = rtMidiOutChannel.load(std::memory_order_relaxed);
-    const uint8_t midiClkOut = rtMidiClockOutMode.load(std::memory_order_relaxed);
-
     midiOutScratch.clear();
 
     for (const auto meta : midiMessages)
     {
         const auto msg = meta.getMessage();
-        if (midiOutCh == 1) // THRU
-            midiOutScratch.addEvent(msg, meta.samplePosition);
-
-        if (midiInCh != 0 && msg.isNoteOn())
+        if (msg.isNoteOn())
         {
-            const bool chMatch = (midiInCh == 1) || (msg.getChannel() == static_cast<int>(midiInCh - 1));
-            if (chMatch)
+            const int note = msg.getNoteNumber();
+            if (note >= 36 && note <= 45 && numEvents < kMaxBlockEvents)
             {
-                const int note = msg.getNoteNumber();
-                if (note >= 36 && note <= 45 && numEvents < kMaxBlockEvents)
-                {
-                    const int vIdx = note - 36;
-                    const uint8_t rawVel = msg.getVelocity();
-                    const float normVel = 0.35f + 0.65f * (static_cast<float>(rawVel) / 127.0f);
-                    const bool accented = (rawVel >= 100);
-                    blockEvents[numEvents++] = {
-                        std::clamp(meta.samplePosition, 0, numSamples - 1),
-                        vIdx, normVel, accented
-                    };
-                }
+                const int vIdx = note - 36;
+                const uint8_t rawVel = msg.getVelocity();
+                const float normVel = 0.35f + 0.65f * (static_cast<float>(rawVel) / 127.0f);
+                const bool accented = (rawVel >= 100);
+                blockEvents[numEvents++] = {
+                    std::clamp(meta.samplePosition, 0, numSamples - 1),
+                    vIdx, normVel, accented
+                };
             }
         }
     }
 
-    const auto clk = clockEngine.advanceBlock(clkSource, internalBpm, getPlayHead(), midiMessages, numSamples);
+    const auto clk = clockEngine.advanceBlock(hostSyncOn, internalBpm, getPlayHead(), numSamples);
 
-    sequencer.processBlock(clk.startPpq, clk.endPpq, numSamples, clk.isPlaying, clk.jumped,
-                           [&](const seq::TriggerEvent& ev) noexcept
-    {
-        if (numEvents < kMaxBlockEvents)
-            blockEvents[numEvents++] = ev;
-
-        // Emit MIDI Note Out if enabled on channel 1..16
-        if (midiOutCh >= 2 && midiOutCh <= 17 && ev.voiceIndex >= 0 && ev.voiceIndex < kNumVoices)
+    sequencerEngine.processBlock(
+        sequencerState,
+        clk.startPpq,
+        clk.endPpq,
+        numSamples,
+        clk.isPlaying,
+        clk.jumped,
+        globalSwing,
+        [&](const seq::TriggerEvent& ev) noexcept
         {
-            const int ch = static_cast<int>(midiOutCh - 1);
-            const int note = kVoiceMidiNotes[static_cast<size_t>(ev.voiceIndex)];
-            const uint8_t vel = static_cast<uint8_t>(ev.accented ? 120 : 80);
-            const auto noteOn = juce::MidiMessage::noteOn(ch, note, vel);
-            midiOutScratch.addEvent(noteOn, ev.sampleOffset);
-            if (isStandalone())
-                enqueueStandaloneMidiOut(noteOn);
-        }
-    });
+            if (numEvents < kMaxBlockEvents)
+                blockEvents[numEvents++] = ev;
 
-    // Emit outgoing MIDI Clock (24 PPQ)
-    if (midiClkOut != 0)
-    {
-        const int prevCount = midiOutScratch.getNumEvents();
-        clockEngine.getMidiClockHandler().generateOutgoingClock(
-            midiOutScratch, clk.startPpq, clk.endPpq, numSamples, clk.isPlaying, midiClkOut);
-        if (isStandalone() && midiOutScratch.getNumEvents() > prevCount)
-        {
-            for (const auto meta : midiOutScratch)
+            if (ev.voiceIndex >= 0 && ev.voiceIndex < kNumVoices)
             {
-                const auto msg = meta.getMessage();
-                if (msg.isMidiClock() || msg.isMidiStart() || msg.isMidiStop() || msg.isMidiContinue())
-                    enqueueStandaloneMidiOut(msg);
+                const int note = kVoiceMidiNotes[static_cast<size_t>(ev.voiceIndex)];
+                const uint8_t vel = static_cast<uint8_t>(ev.accented ? 120 : 84);
+                midiOutScratch.addEvent(juce::MidiMessage::noteOn(1, note, vel), ev.sampleOffset);
             }
-        }
-    }
+        });
 
     // Insertion sort fixed-size event array by sampleOffset (O(N), zero allocs)
     for (size_t i = 1; i < numEvents; ++i)
@@ -473,7 +384,7 @@ void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
 
     // -------------------------------------------------------------------------
-    // 3. Resolve Bus Pointers (Main Stereo Master + up to 10 Individual Mono Outs)
+    // 3. Resolve Output Bus Pointers (Main Stereo Master + up to 10 Mono Outs)
     // -------------------------------------------------------------------------
     auto masterBuf = getBusBuffer(buffer, false, 0);
     float* masterL = masterBuf.getNumChannels() > 0 ? masterBuf.getWritePointer(0) : nullptr;
@@ -496,7 +407,7 @@ void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     }
 
     // -------------------------------------------------------------------------
-    // 4. Sample-Accurate DSP Render Loop
+    // 4. Sample-Accurate DSP Render Loop (All 10 Voices + Master untouched)
     // -------------------------------------------------------------------------
     size_t evCursor = 0;
     for (int i = 0; i < numSamples; ++i)
@@ -529,7 +440,6 @@ void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
             sumR += s * panR[static_cast<size_t>(v)];
         }
 
-        // Gentle summing headroom before Master compressor/drive
         sumL *= 0.65f;
         sumR *= 0.65f;
         masterSection.processStereoSample(pMst, sumL, sumR);
@@ -542,44 +452,39 @@ void Volt10AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 }
 
 // =============================================================================
-// Sync & Transport Controls
+// Global Transport & Sync Controls
 // =============================================================================
 
-void Volt10AudioProcessor::pressStartPause()
+void Volt10AudioProcessor::pressPlayStop()
 {
-    clockEngine.pressStartPause();
+    clockEngine.pressPlayStop();
+    if (!clockEngine.isPlaying())
+        sequencerState.requestReset();
 }
 
-void Volt10AudioProcessor::pressStopReset()
+void Volt10AudioProcessor::setPlaying(bool playing)
 {
-    clockEngine.pressStopReset();
-    resetAllTracks();
+    clockEngine.setPlaying(playing);
+    if (!playing)
+        sequencerState.requestReset();
 }
 
 void Volt10AudioProcessor::setAbletonLinkEnabled(bool enabled)
 {
     clockEngine.getLinkBridge().setEnabled(enabled);
     if (enabled)
-    {
-        const float curBpm = params.bpm ? params.bpm->load(std::memory_order_relaxed) : 120.0f;
-        clockEngine.getLinkBridge().setTempo(curBpm);
-        setSyncModeIndex(static_cast<int>(sync::ClockSource::Link));
-    }
-    else if (getSyncModeIndex() == static_cast<int>(sync::ClockSource::Link))
-    {
-        setSyncModeIndex(static_cast<int>(sync::ClockSource::Internal));
-    }
+        clockEngine.getLinkBridge().setTempo(static_cast<double>(getBpmValue()));
 }
 
-void Volt10AudioProcessor::setSyncModeIndex(int idx)
+void Volt10AudioProcessor::setHostSyncEnabled(bool enabled)
 {
-    if (auto* p = apvts.getParameter(ParamIDs::syncMode))
-        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(std::clamp(idx, 0, 3))));
+    if (auto* p = apvts.getParameter(ParamIDs::hostSync))
+        p->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
 }
 
-int Volt10AudioProcessor::getSyncModeIndex() const noexcept
+bool Volt10AudioProcessor::isHostSyncEnabled() const noexcept
 {
-    return params.syncMode ? static_cast<int>(std::lround(params.syncMode->load(std::memory_order_relaxed))) : 0;
+    return params.hostSync ? (params.hostSync->load(std::memory_order_relaxed) >= 0.5f) : true;
 }
 
 void Volt10AudioProcessor::setBpmValue(float newBpm)
@@ -587,326 +492,66 @@ void Volt10AudioProcessor::setBpmValue(float newBpm)
     const float clamped = std::clamp(newBpm, 30.0f, 300.0f);
     if (auto* p = apvts.getParameter(ParamIDs::bpm))
         p->setValueNotifyingHost(p->convertTo0to1(clamped));
-    memory.banks[memory.activeBank].bpm = clamped;
     if (clockEngine.getLinkBridge().isEnabled())
-        clockEngine.getLinkBridge().setTempo(clamped);
+        clockEngine.getLinkBridge().setTempo(static_cast<double>(clamped));
+}
+
+float Volt10AudioProcessor::getBpmValue() const noexcept
+{
+    return params.bpm ? params.bpm->load(std::memory_order_relaxed) : 120.0f;
+}
+
+void Volt10AudioProcessor::setSwingValue(float newSwingPct)
+{
+    const float clamped = std::clamp(newSwingPct, 0.0f, 75.0f);
+    if (auto* p = apvts.getParameter(ParamIDs::swing))
+        p->setValueNotifyingHost(p->convertTo0to1(clamped));
+}
+
+float Volt10AudioProcessor::getSwingValue() const noexcept
+{
+    return params.swing ? params.swing->load(std::memory_order_relaxed) : 0.0f;
 }
 
 // =============================================================================
-// Sequencer & Memory API
+// User Samples & Preset Management
 // =============================================================================
-
-void Volt10AudioProcessor::pushBankAndWorkingToAudio()
-{
-    sequencer.loadBankSnapshot(memory.banks[memory.activeBank], memory.activePattern, uiWorkingPattern);
-}
-
-void Volt10AudioProcessor::pushStepCommand(int trackIdx, int stepIdx, const seq::StepData& st)
-{
-    seq::SeqCommand cmd;
-    cmd.type  = seq::SeqCommand::Type::SetStep;
-    cmd.track = static_cast<uint8_t>(std::clamp(trackIdx, 0, kNumVoices - 1));
-    cmd.step  = static_cast<uint8_t>(std::clamp(stepIdx, 0, seq::kMaxSteps - 1));
-    cmd.arg1  = static_cast<uint8_t>((st.active ? 0x01u : 0u)
-                                   | (st.accented ? 0x02u : 0u)
-                                   | ((std::clamp<uint8_t>(st.ratchet, 1, 8) & 0x0Fu) << 2));
-    cmd.arg2  = st.oddsProb;
-    cmd.sarg  = st.microTiming;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::selectBank(int bankIdx)
-{
-    memory.activeBank = static_cast<uint8_t>(std::clamp(bankIdx, 0, seq::kNumBanks - 1));
-    uiWorkingPattern = memory.banks[memory.activeBank].patterns[memory.activePattern];
-    if (memory.config.bankBpmLoad)
-        setBpmValue(memory.banks[memory.activeBank].bpm);
-    pushBankAndWorkingToAudio();
-}
-
-void Volt10AudioProcessor::selectPattern(int patIdx, bool immediate)
-{
-    const int p = std::clamp(patIdx, 0, seq::kNumPatterns - 1);
-    memory.activePattern = static_cast<uint8_t>(p);
-    uiWorkingPattern = memory.banks[memory.activeBank].patterns[static_cast<size_t>(p)];
-    if (immediate || !clockEngine.isPlaying())
-    {
-        pushBankAndWorkingToAudio();
-    }
-    else
-    {
-        seq::SeqCommand cmd;
-        cmd.type = seq::SeqCommand::Type::QueuePattern;
-        cmd.arg1 = static_cast<uint8_t>(p);
-        sequencer.pushCommand(cmd);
-    }
-}
-
-void Volt10AudioProcessor::saveCurrentPatternToSlot(int bankIdx, int patIdx)
-{
-    const int b = std::clamp(bankIdx, 0, seq::kNumBanks - 1);
-    const int p = std::clamp(patIdx, 0, seq::kNumPatterns - 1);
-    memory.banks[static_cast<size_t>(b)].patterns[static_cast<size_t>(p)] = uiWorkingPattern;
-    memory.banks[static_cast<size_t>(b)].bpm = params.bpm ? params.bpm->load(std::memory_order_relaxed) : 120.0f;
-    if (b == memory.activeBank)
-        pushBankAndWorkingToAudio();
-}
-
-void Volt10AudioProcessor::reloadCurrentPattern()
-{
-    uiWorkingPattern = memory.banks[memory.activeBank].patterns[memory.activePattern];
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::ImmediateReloadWorking;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::clearTrack(int trackIdx)
-{
-    const int t = std::clamp(trackIdx, 0, kNumVoices - 1);
-    for (auto& st : uiWorkingPattern.tracks[static_cast<size_t>(t)].steps)
-        st = seq::StepData{};
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::ClearTrack;
-    cmd.track = static_cast<uint8_t>(t);
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::clearPattern(int patIdx)
-{
-    const int p = std::clamp(patIdx, 0, seq::kNumPatterns - 1);
-    memory.banks[memory.activeBank].patterns[static_cast<size_t>(p)] = seq::PatternData{};
-    if (p == memory.activePattern)
-    {
-        uiWorkingPattern = seq::PatternData{};
-        seq::SeqCommand cmd;
-        cmd.type = seq::SeqCommand::Type::ClearPattern;
-        sequencer.pushCommand(cmd);
-    }
-    pushBankAndWorkingToAudio();
-}
-
-void Volt10AudioProcessor::updateStep(int trackIdx, int stepIdx, const seq::StepData& st)
-{
-    const int t = std::clamp(trackIdx, 0, kNumVoices - 1);
-    const int s = std::clamp(stepIdx, 0, seq::kMaxSteps - 1);
-    uiWorkingPattern.tracks[static_cast<size_t>(t)].steps[static_cast<size_t>(s)] = st;
-    pushStepCommand(t, s, st);
-}
-
-void Volt10AudioProcessor::setTrackLength(int trackIdx, int length)
-{
-    const int t = std::clamp(trackIdx, 0, kNumVoices - 1);
-    const uint8_t len = static_cast<uint8_t>(std::clamp(length, 1, seq::kMaxSteps));
-    uiWorkingPattern.tracks[static_cast<size_t>(t)].length = len;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetTrackLength;
-    cmd.track = static_cast<uint8_t>(t);
-    cmd.arg1 = len;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setMasterLength(int length)
-{
-    const uint8_t len = static_cast<uint8_t>(std::clamp(length, 1, seq::kMaxSteps));
-    uiWorkingPattern.masterLength = len;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetMasterLength;
-    cmd.arg1 = len;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setTrackScale(int trackIdx, seq::ScaleDivision scale)
-{
-    const int t = std::clamp(trackIdx, 0, kNumVoices - 1);
-    uiWorkingPattern.tracks[static_cast<size_t>(t)].scale = scale;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetTrackScale;
-    cmd.track = static_cast<uint8_t>(t);
-    cmd.arg1 = static_cast<uint8_t>(scale);
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setTrackDirection(int trackIdx, seq::PlayDirection dir)
-{
-    const int t = std::clamp(trackIdx, 0, kNumVoices - 1);
-    uiWorkingPattern.tracks[static_cast<size_t>(t)].direction = dir;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetTrackDirection;
-    cmd.track = static_cast<uint8_t>(t);
-    cmd.arg1 = static_cast<uint8_t>(dir);
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setTrackShuffle(int trackIdx, int shuffle0To15)
-{
-    const int t = std::clamp(trackIdx, 0, kNumVoices - 1);
-    const uint8_t sh = static_cast<uint8_t>(std::clamp(shuffle0To15, 0, 15));
-    uiWorkingPattern.tracks[static_cast<size_t>(t)].shuffle = sh;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetTrackShuffle;
-    cmd.track = static_cast<uint8_t>(t);
-    cmd.arg1 = sh;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::resetAllTracks()
-{
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::ResetAll;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::resetSingleTrack(int trackIdx)
-{
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::ResetTrack;
-    cmd.track = static_cast<uint8_t>(std::clamp(trackIdx, 0, kNumVoices - 1));
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setMuteMask(uint16_t mask)
-{
-    uiMuteMask = mask;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetMuteMask;
-    cmd.mask = mask;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setSoloMask(uint16_t mask)
-{
-    uiSoloMask = mask;
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetSoloMask;
-    cmd.mask = mask;
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::setRollState(uint16_t mask, seq::RollRate rate)
-{
-    seq::SeqCommand cmd;
-    cmd.type = seq::SeqCommand::Type::SetRollState;
-    cmd.mask = mask;
-    cmd.arg1 = static_cast<uint8_t>(rate);
-    sequencer.pushCommand(cmd);
-}
-
-void Volt10AudioProcessor::triggerVoiceManual(int voiceIdx, bool accented, bool recordIfTap)
-{
-    const int v = std::clamp(voiceIdx, 0, kNumVoices - 1);
-    seq::SeqCommand cmd;
-    cmd.type = recordIfTap ? seq::SeqCommand::Type::TapRecordHit : seq::SeqCommand::Type::ManualTrigger;
-    cmd.track = static_cast<uint8_t>(v);
-    cmd.flag = accented;
-    sequencer.pushCommand(cmd);
-
-    if (recordIfTap && clockEngine.isPlaying())
-    {
-        const int curStep = sequencer.getCurrentStep(v);
-        if (curStep >= 0 && curStep < uiWorkingPattern.tracks[static_cast<size_t>(v)].length)
-        {
-            auto& st = uiWorkingPattern.tracks[static_cast<size_t>(v)].steps[static_cast<size_t>(curStep)];
-            st.active = true;
-            st.accented = accented;
-        }
-    }
-}
-
-void Volt10AudioProcessor::setSongModeEnabled(bool enabled, int songIdx)
-{
-    uiSongModeEnabled = enabled;
-    memory.activeSong = static_cast<uint8_t>(std::clamp(songIdx, 0, seq::kNumSongs - 1));
-    if (enabled)
-    {
-        const auto& sng = memory.songs[memory.activeSong];
-        memory.activeBank = sng.bankIndex;
-        pushBankAndWorkingToAudio();
-        sequencer.loadSongSnapshot(sng, true);
-    }
-    else
-    {
-        sequencer.loadSongSnapshot(memory.songs[memory.activeSong], false);
-    }
-}
-
-void Volt10AudioProcessor::saveSong(int songIdx, const seq::SongData& song)
-{
-    const int s = std::clamp(songIdx, 0, seq::kNumSongs - 1);
-    memory.songs[static_cast<size_t>(s)] = song;
-    if (uiSongModeEnabled && s == memory.activeSong)
-        sequencer.loadSongSnapshot(song, true);
-}
-
-void Volt10AudioProcessor::clearSong(int songIdx)
-{
-    const int s = std::clamp(songIdx, 0, seq::kNumSongs - 1);
-    memory.songs[static_cast<size_t>(s)] = seq::SongData{};
-    if (uiSongModeEnabled && s == memory.activeSong)
-        sequencer.loadSongSnapshot(memory.songs[static_cast<size_t>(s)], false);
-}
-
-void Volt10AudioProcessor::applyConfig(const seq::SequencerConfig& cfg)
-{
-    memory.config = cfg;
-    rtMidiInChannel.store(cfg.midiInChannel, std::memory_order_relaxed);
-    rtMidiOutChannel.store(cfg.midiOutChannel, std::memory_order_relaxed);
-    rtMidiClockOutMode.store(cfg.midiClockOutMode, std::memory_order_relaxed);
-    cymbalBank.setUseUserSamples(cfg.useUserSamples);
-    sequencer.setConfigSnapshot(cfg);
-}
 
 dsp::CymbalSampleBank::LoadReport Volt10AudioProcessor::loadUserCymbalSamples(const juce::File& rootDir)
 {
     auto rep = cymbalBank.loadUserSamplesFromFolder(rootDir);
-    if (rep.crashLoaded > 0 || rep.rideLoaded > 0)
-    {
-        memory.config.useUserSamples = true;
-        cymbalBank.setUseUserSamples(true);
-    }
+    cymbalBank.setUseUserSamples(rep.crashLoaded > 0 || rep.rideLoaded > 0);
     return rep;
 }
 
-bool Volt10AudioProcessor::saveBackupFile(const juce::File& file)
+bool Volt10AudioProcessor::saveCurrentPreset()
 {
-    return seq::PatternStorage::saveBackupToFile(memory, file);
+    auto name = presetManager.getCurrentPresetName();
+    if (name.isEmpty())
+        name = "User Preset";
+    return presetManager.savePreset(name, apvts, sequencerState);
 }
 
-bool Volt10AudioProcessor::loadBackupFile(const juce::File& file)
+bool Volt10AudioProcessor::savePresetAs(const juce::String& name)
 {
-    seq::SequencerMemory loaded{};
-    if (!seq::PatternStorage::loadBackupFromFile(file, loaded))
-        return false;
-
-    memory = loaded;
-    uiWorkingPattern = memory.banks[memory.activeBank].patterns[memory.activePattern];
-    applyConfig(memory.config);
-    pushBankAndWorkingToAudio();
-    return true;
+    return presetManager.savePreset(name, apvts, sequencerState);
 }
 
-void Volt10AudioProcessor::factoryResetMemory()
+bool Volt10AudioProcessor::loadPresetByName(const juce::String& name)
 {
-    memory = seq::SequencerMemory{};
-    seq::populateFactoryDemoPattern(memory);
-    uiWorkingPattern = memory.banks[0].patterns[0];
-    applyConfig(memory.config);
-    pushBankAndWorkingToAudio();
+    const bool ok = presetManager.loadPreset(name, apvts, sequencerState);
+    if (ok && clockEngine.getLinkBridge().isEnabled())
+        clockEngine.getLinkBridge().setTempo(static_cast<double>(getBpmValue()));
+    return ok;
 }
 
-void Volt10AudioProcessor::openStandaloneMidiOutput(const juce::String& deviceId)
+bool Volt10AudioProcessor::deletePresetByName(const juce::String& name)
 {
-    standaloneMidiOut.reset();
-    activeMidiOutId = {};
-    if (deviceId.isNotEmpty())
-    {
-        standaloneMidiOut = juce::MidiOutput::openDevice(deviceId);
-        if (standaloneMidiOut != nullptr)
-            activeMidiOutId = deviceId;
-    }
+    return presetManager.deletePreset(name);
 }
 
 // =============================================================================
-// Editor & DAW State Serialization
+// Editor & DAW Full State Persistence
 // =============================================================================
 
 juce::AudioProcessorEditor* Volt10AudioProcessor::createEditor()
@@ -916,16 +561,13 @@ juce::AudioProcessorEditor* Volt10AudioProcessor::createEditor()
 
 void Volt10AudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    // Save working edits into active slot snapshot for DAW recall consistency
-    auto memCopy = memory;
-    memCopy.banks[memCopy.activeBank].patterns[memCopy.activePattern] = uiWorkingPattern;
+    juce::XmlElement root("MFDM_BUNDLE");
+    root.setAttribute("presetName", presetManager.getCurrentPresetName());
+    root.setAttribute("hostSync", isHostSyncEnabled());
 
-    juce::XmlElement root("VOLT10_BUNDLE");
-    if (auto apvtsXml = apvts.copyState().createXml())
-        root.addChildElement(apvtsXml.release());
-
-    auto* seqElem = root.createNewChildElement("SEQUENCER_MEMORY");
-    seqElem->addTextElement(seq::PatternStorage::toJsonString(memCopy));
+    auto* jsonElem = root.createNewChildElement("FULL_STATE_JSON");
+    jsonElem->addTextElement(presets::PresetManager::serializeFullStateToJson(
+        apvts, sequencerState, presetManager.getCurrentPresetName()));
 
     copyXmlToBinary(root, destData);
 }
@@ -936,26 +578,23 @@ void Volt10AudioProcessor::setStateInformation(const void* data, int sizeInBytes
     if (!xml)
         return;
 
-    if (xml->hasTagName("VOLT10_BUNDLE"))
+    if (xml->hasTagName("MFDM_BUNDLE"))
     {
-        if (auto* apvtsXml = xml->getChildByName(apvts.state.getType()))
-            apvts.replaceState(juce::ValueTree::fromXml(*apvtsXml));
+        if (xml->hasAttribute("hostSync"))
+            setHostSyncEnabled(xml->getBoolAttribute("hostSync", true));
 
-        if (auto* seqElem = xml->getChildByName("SEQUENCER_MEMORY"))
+        if (auto* jsonElem = xml->getChildByName("FULL_STATE_JSON"))
         {
-            seq::SequencerMemory loaded{};
-            if (seq::PatternStorage::fromJsonString(seqElem->getAllSubText(), loaded))
+            juce::String loadedName;
+            if (presets::PresetManager::deserializeFullStateFromJson(
+                    jsonElem->getAllSubText(), apvts, sequencerState, &loadedName))
             {
-                memory = loaded;
-                uiWorkingPattern = memory.banks[memory.activeBank].patterns[memory.activePattern];
-                applyConfig(memory.config);
-                pushBankAndWorkingToAudio();
+                if (loadedName.isNotEmpty())
+                    presetManager.setCurrentPresetName(loadedName);
+                else if (xml->hasAttribute("presetName"))
+                    presetManager.setCurrentPresetName(xml->getStringAttribute("presetName"));
             }
         }
-    }
-    else if (xml->hasTagName(apvts.state.getType()))
-    {
-        apvts.replaceState(juce::ValueTree::fromXml(*xml));
     }
 }
 

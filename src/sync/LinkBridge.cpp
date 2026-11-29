@@ -83,9 +83,21 @@ void LinkBridge::setPlaying(bool playing) noexcept
         auto state = link->captureAppSessionState();
         const double q = quantum.load(std::memory_order_relaxed);
         if (playing)
-            state.setIsPlayingAndRequestBeatAtTime(true, now, 0.0, q);
+        {
+            if (link->numPeers() == 0)
+            {
+                state.forceBeatAtTime(0.0, now, q);
+                state.setIsPlaying(true, now);
+            }
+            else
+            {
+                state.setIsPlayingAndRequestBeatAtTime(true, now, 0.0, q);
+            }
+        }
         else
+        {
             state.setIsPlaying(false, now);
+        }
         link->commitAppSessionState(state);
     }
 #endif
@@ -118,9 +130,21 @@ LinkAudioTick LinkBridge::processAudioTick(int numSamples, double sampleRate) no
     {
         const bool wantPlay = (reqPlay == 1);
         if (wantPlay)
-            state.setIsPlayingAndRequestBeatAtTime(true, now, 0.0, q);
+        {
+            if (link->numPeers() == 0)
+            {
+                state.forceBeatAtTime(0.0, now, q);
+                state.setIsPlaying(true, now);
+            }
+            else
+            {
+                state.setIsPlayingAndRequestBeatAtTime(true, now, 0.0, q);
+            }
+        }
         else
+        {
             state.setIsPlaying(false, now);
+        }
         dirty = true;
     }
 

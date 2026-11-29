@@ -1,124 +1,78 @@
-# VOLT-10 — Hybrid 10-Voice Drum Machine & Polyrhythmic X0X Sequencer
+# MFDM - Drum Machine
 
-**VOLT-10** es una caja de ritmos híbrida de 10 voces escrita en **C++20** para **macOS** con **JUCE 9** y **CMake**, compilable desde una única base de código en tres formatos:
+**MFDM - Drum Machine** (`MFDM`) es una caja de ritmos híbrida de 10 voces escrita en **C++20** para **macOS** con **JUCE 9** y **CMake**, compilable desde una única base de código en tres formatos:
 
-- **VST3** (`VOLT-10.vst3`)
-- **Audio Unit / AU** (`VOLT-10.component`)
-- **Standalone App** (`VOLT-10.app`)
-
----
-
-## Características Principales
-
-### 1. Sincronización y Reloj
-- **Standalone (`.app`):**
-  - **Ableton Link** (SDK oficial `Link-4.1.1`) integrado con sincronización de BPM, fase (*quantum* 4.0) y **Start/Stop**, control visible `LINK ON/OFF` y contador de peers en tiempo real.
-  - **Reloj interno** (`30`–`300` BPM).
-  - **MIDI Clock In / Out (24 PPQ)** vía CoreMIDI (`0xF8`, `0xFA`, `0xFB`, `0xFC`) con selector de dispositivo de salida MIDI en la barra inferior.
-- **VST3 / AU:**
-  - Sincronización *sample-accurate* con el transporte del DAW mediante `AudioPlayHead` (BPM, posición PPQ, detección de loops y estado Play/Stop).
-  - Selector visible `HOST SYNC` / `INT CLOCK` con indicador de estado `LOCKED`.
-
-### 2. Arquitectura de Audio, Buses Multi-Out y MIDI
-- **11 Buses de salida (12 canales totales):**
-  - Bus 0 (`Master`): Salida principal estéreo con paneo fijo por voz + sección Master (Compresor estéreo + Distorsión óptica + Volumen).
-  - Buses 1–10 (salidas mono individuales pre-master en VST3/AU):
-    `BD1 Out`, `BD2 Out`, `Machine Out`, `Snare Out`, `Clap Out`, `Rimshot Out`, `OH Out`, `CH Out`, `Crash Out`, `Ride Out`.
-- **Mapa de disparo MIDI fijo:**
-
-| Nota MIDI | Voz | Bus individual |
-|---|---|---|
-| `36` (C1) | BD1 (Bass Drum 1) | `BD1 Out` |
-| `37` (C#1) | BD2 (Bass Drum 2) | `BD2 Out` |
-| `38` (D1) | Machine | `Machine Out` |
-| `39` (D#1) | Snare Drum | `Snare Out` |
-| `40` (E1) | Clap | `Clap Out` |
-| `41` (F1) | Rimshot | `Rimshot Out` |
-| `42` (F#1) | OH (Open HiHat) | `OH Out` |
-| `43` (G1) | CH (Closed HiHat) | `CH Out` |
-| `44` (G#1) | Crash Cymbal | `Crash Out` |
-| `45` (A1) | Ride Cymbal | `Ride Out` |
-
-- **Automatización DAW:** Todos los controles de las 10 voces, la sección Master, el modo de sincronización y el BPM están expuestos vía `AudioProcessorValueTreeState` (APVTS).
-- **Real-Time Safety:** Cero asignaciones dinámicas de memoria, cero mutex/locks y cero I/O de disco dentro de `processBlock`.
-
-### 3. Motor DSP (10 Voces + Sección Master)
-Cada voz se implementa como módulo independiente con oversampling interno (`2x` en etapas no lineales de voces, `4x` en Master Drive):
-1. **Bass Drum 1:** VCO triangular con selector `Wave` (`Sine` waveshaper / `Square`), sub-oscilador cuadrado (`-1 oct`, `Sub Level`), envolvente de pitch (`Pitch Decay`, `Dec Amt`), generador de transitorio (`Click Level`), `Pitch`, `Decay`, `Level`.
-2. **BD 2:** Resonador Twin-T senoidal amortiguado + filtro paso bajo (`Tone`), `Pitch`, `Decay`, `Level`.
-3. **Machine:** 2 VCOs triangulares (`Membr. Pitch`, `Detune` amplio tipo FM, `Membr 1 Lvl`, `Membr 2 Lvl`, `Pitch Decay`, `Dec Amt`, `Membr Decay`, `Click Level`) + sección de ruido (`Noise Pitch`, `Noise Decay` con drone continuo al máximo, `Noise Level`) + `Level`.
-4. **Snare Drum:** *Shell* con 2 osciladores bridged-T senoidales (primario afinable ~2 octavas con `Shell Pitch`, secundario fijo, mezcla `Tone`) + *Snappy* de ruido por SVF 12 dB/oct (`Cutoff`, `Filter Mode`: HP/BP, `Resonance`: Mid/Low/High con auto-oscilación en High, `Decay` hasta ~10 s) + `Shell/Snappy` + `Level`.
-5. **Clap:** Ruido LFSR con reloj variable (`Pitch`, de ruido blanco a 8-bit) -> envolvente multi-pulso con bias de VCA (`Sustain` hasta infinito) -> filtro BP resonante (`Cutoff`, `Filter` On/Off) + reverb simulada (`Reverb Decay`, `Reverb`: `INT` pre-filtro / `OFF` / `EXT` post-filtro) + `Level`.
-6. **Rimshot:** Triple oscilador bridged-T (`Mode`: `HI`, `LOW`, `CLV`; `Pitch` ~2 oct) -> SVF auto-oscilante (`Filter`: HP/BP/LP, `Cutoff`, `Resonance`) + envolvente `Mod Decay` hacia VCA y filtro (`Filter Mod` atenuverter bipolar) + `Level`.
-7. **HiHats (OH + CH):** Fuente metálica/ruido compartida con circuitos independientes (OH `Decay` variable, CH fijo) -> filtro BP resonante (`Cutoff`, `Filter` On/Off), switch `Mode`: `EXCL`, `FADE`, `IND`, `OH Level`, `CH Level`.
-8. **Cymbals (Crash + Ride):** 10 pares de samples (`Select` 1–10), `Crash Pitch`, `Ride Pitch`, `Crash Decay`, `Ride Decay`, `Ride Loop` (bucle continuo durante el decay del VCA), `CR Level`, `RD Level`. Incluye 10 pares sintetizados de fábrica y carga de samples de usuario (`48 kHz`, `16-bit mono WAV`).
-9. **Master Section:** Compresor estéreo soft-knee (`Gain` hasta `+40 dB`, `Blend`, `Threshold`, `Ratio`, `Response`: Fast/Mid/Slow, LED GR) -> Distorsión óptica 4x OS (`Master Drive`, `Blend`) -> `Volume`.
-
-### 4. Secuenciador X0X Polirrítmico
-- **Memoria:** 16 bancos × 16 patrones + **Song Mode** (16 canciones de hasta 16 partes, 1–9 repeticiones o `STP`). Guardado/carga JSON y Backup/Restore desde la barra inferior o el menú `CONFIG`.
-- **Polirritmia:** Hasta 64 pasos por pista (`BAR1`–`BAR4`), longitud independiente (`LAST`), longitud maestra (`SHIFT + LAST`), 8 escalas (`1/8`, `1/4`, `1/2`, `3/4`, `1`, `3/2`, `2`, `4`) y 5 direcciones (`FWD`, `BWD`, `PP`, `PP2`, `RND`).
-- **Expresión:** `ACCENT` (1-step / 2-step), `RATCHET` (1–8), `ODDS/PROB` (`1/8`–`7/8`, `10%`–`90%` + *Inverted Odds* en `CONFIG`), `uTIME` (`-50%` a `+50%`).
-- **Performance:** `STEP` / `TAP` (grabación en vivo con `REC`), `MUTE` / `SOLO`, `SHUFFLE` por pista, `ROLL` en vivo (`1/4`, `1/8`, `1/16`, `1/32`), `RESET` global o por pista (`SHIFT + RESET`), `RELOAD`.
+- **VST3** (`MFDM - Drum Machine.vst3`)
+- **Audio Unit / AU** (`MFDM - Drum Machine.component`)
+- **Standalone App** (`MFDM - Drum Machine.app`, con icono nativo `.icns` para Dock y Finder)
 
 ---
 
-## Requisitos de Compilación (macOS)
+## Arquitectura e Interfaz (2 Páginas + Barra Persistente)
 
-- macOS 13.0 o superior (Apple Silicon o Intel)
-- Xcode Command Line Tools (`clang++` con soporte C++20)
-- `CMake >= 3.22` (recomendado `Ninja`)
-- Conexión a internet en la primera configuración para descargar automáticamente **JUCE 9.0.6** y **Ableton Link 4.1.1** mediante `FetchContent`.
+### Barra Superior Persistente (siempre visible)
+- Identidad **`MFDM - Drum Machine`** y selector instantáneo de vista **`[ SYNTH ]`** / **`[ SEQUENCER ]`** sin interrupción de audio.
+- Transporte global: `PLAY / STOP`, `BPM` arrastrable (`30`–`300`), `SWING` global (`0%`–`75%`) y `MASTER VOL`.
+- Sincronización:
+  - **Standalone:** botón `LINK` (Ableton Link SDK `4.1.1`) con contador de peers en vivo + reloj interno.
+  - **VST3 / AU:** selector `HOST SYNC` / `INT CLOCK` sincronizado *sample-accurate* con `AudioPlayHead`.
+- **Gestor de Presets completo:** desplegable + `SAVE`, `SAVE AS` y `DEL` en formato JSON (`~/Library/Application Support/MFDM - Drum Machine/Presets/`), guardando todos los parámetros de síntesis, sección Master, patrón completo de 10 pistas, longitudes `STEPS`, `Accent`, `Probability`, `Ratchet`, `BPM` y `Swing`. Incluye 3 presets de fábrica iniciales.
+
+### Página 1 — `[ SYNTH ]`
+Paneles analógicos virtuales de las 10 voces + sección Master estéreo (con oversampling 2x en voces no lineales y 4x en Master Drive):
+1. **BASS DRUM 1** (VCO triangular Sine/Square, Sub -1 oct, Pitch Env, Click)
+2. **BD 2** (Resonador Twin-T + LP Tone)
+3. **MACHINE** (2 VCOs triangulares FM/Detune + Noise/Drone + Click)
+4. **SNARE DRUM** (2 Bridged-T Shell + SVF 12 dB Snappy auto-oscilante hasta 10 s)
+5. **CLAP** (LFSR pitch + multi-pulso VCA bias + BP + Reverb Int/Off/Ext)
+6. **RIMSHOT** (Triple Bridged-T HI/LOW/CLV + SVF + Mod Decay / Filter Mod bipolar)
+7. **HIHATS (OH + CH)** (Fuente metálica compartida, BP, `EXCL` / `FADE` / `IND`)
+8. **CYMBALS (Crash + Ride)** (10 pares sintetizados + carga WAV `48 kHz 16-bit mono` en `CRASH/` y `RIDE/` + `Ride Loop`)
+9. **MASTER** (Compresor estéreo soft-knee hasta `+40 dB` + LED GR + Distorsión óptica 4x OS)
+
+### Página 2 — `[ SEQUENCER ]`
+Secuenciador polirrítmico multipista tipo Drum Grid (100% *lock-free* y *sample-accurate* dentro de `processBlock`):
+- **10 pistas simultáneas:** `BD1`, `BD2`, `MACHINE`, `SNARE`, `CLAP`, `RIM`, `OH`, `CH`, `CRASH`, `RIDE`.
+- **Columna de pista:** clic en nombre para audición manual, `M` (Mute), `S` (Solo), longitud individual **`STEPS`** (`1`–`32`, incluyendo impares como `5`, `7`, `11`, `13`) y `CLR`.
+- **Rejilla de 32 pasos** con playhead independiente por fila:
+  - Clic izquierdo: activar / desactivar paso (arrastrar horizontalmente para pintar).
+  - `Shift + clic` (o modo `ACCENT`): alternar **Accent** (amarillo brillante vs ámbar normal).
+  - Arrastrar verticalmente (o modo `PROB`): ajustar **Probabilidad (`10%–100%`)**, visible como barra vertical.
+  - Clic derecho / rueda (o modo `RATCHET`): ajustar **Ratchet (`1x–8x`)**.
+- Utilidades rápidas: `RANDOMIZE` sutil y `CLEAR ALL`.
 
 ---
 
-## Comandos Exactos de Compilación
+## Buses de Audio Multi-Out y Mapa MIDI
+
+- **Bus 0 (`Master`):** Estéreo principal (10 voces paneadas -> Master Section).
+- **Buses 1–10 (Mono):** `BD1 Out`, `BD2 Out`, `Machine Out`, `Snare Out`, `Clap Out`, `Rimshot Out`, `OH Out`, `CH Out`, `Crash Out`, `Ride Out`.
+- **Notas MIDI fijas:** `36` (BD1), `37` (BD2), `38` (Machine), `39` (Snare), `40` (Clap), `41` (Rimshot), `42` (OH), `43` (CH), `44` (Crash), `45` (Ride).
+
+---
+
+## Compilación en macOS
 
 ```bash
-# 1. Configurar el proyecto (descarga JUCE y Ableton Link automáticamente)
+# 1. Configurar el proyecto (descarga JUCE 9.0.6 y Ableton Link 4.1.1)
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
-# 2. Compilar los 3 formatos (VST3, AU y Standalone) + suite de tests
-cmake --build build --target VOLT10_VST3 VOLT10_AU VOLT10_Standalone Volt10Tests
+# 2. Compilar VST3, AU, Standalone y tests
+cmake --build build --target MFDM_VST3 MFDM_AU MFDM_Standalone MfdmTests
 
-# 3. Ejecutar la suite de tests automatizados
+# 3. Ejecutar suite de tests
 ctest --test-dir build --output-on-failure
 ```
 
-*(Si prefieres Unix Makefiles en lugar de Ninja, omite `-G Ninja` y añade `-j$(sysctl -n hw.ncpu)` a `cmake --build`.)*
-
----
-
 ## Ubicación de los Binarios Generados
 
-Tras compilar en modo `Release`, los 3 artefactos se generan en:
+- **Standalone (`.app`):** `build/MFDM_artefacts/Release/Standalone/MFDM - Drum Machine.app`
+- **VST3 (`.vst3`):** `build/MFDM_artefacts/Release/VST3/MFDM - Drum Machine.vst3`
+- **Audio Unit (`.component`):** `build/MFDM_artefacts/Release/AU/MFDM - Drum Machine.component`
 
-- **Standalone (`.app`):**
-  `build/VOLT10_artefacts/Release/Standalone/VOLT-10.app`
-- **VST3 (`.vst3`):**
-  `build/VOLT10_artefacts/Release/VST3/VOLT-10.vst3`
-- **Audio Unit (`.component`):**
-  `build/VOLT10_artefacts/Release/AU/VOLT-10.component`
-
-### Instalación opcional en rutas estándar de plugins de macOS
+### Validación del Audio Unit (`auval`)
 
 ```bash
-cp -R build/VOLT10_artefacts/Release/AU/VOLT-10.component ~/Library/Audio/Plug-Ins/Components/
-cp -R build/VOLT10_artefacts/Release/VST3/VOLT-10.vst3 ~/Library/Audio/Plug-Ins/VST3/
+cp -R "build/MFDM_artefacts/Release/AU/MFDM - Drum Machine.component" ~/Library/Audio/Plug-Ins/Components/
+auval -v aumu MFDM Mfdm
 ```
-
-### Validación del Audio Unit con Apple `auval`
-
-```bash
-auval -v aumu Vl10 Volt
-```
-
----
-
-## Carga de Samples de Usuario (Cymbals)
-
-Para sustituir cualquiera de los 10 pares de platos por samples propios:
-1. Prepara archivos WAV **`48 kHz`, `16-bit mono`** nombrados `1.wav` hasta `10.wav`.
-2. Colócalos dentro de dos subcarpetas:
-   - `~/Library/Application Support/VOLT-10/SAMPLES/CRASH/1.wav` .. `10.wav`
-   - `~/Library/Application Support/VOLT-10/SAMPLES/RIDE/1.wav` .. `10.wav`
-3. Haz clic en **`SAMPLES`** en la barra inferior (o activa `USR -> ON` dentro de `SHIFT + CONFIG`).

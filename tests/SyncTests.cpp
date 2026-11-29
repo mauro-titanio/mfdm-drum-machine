@@ -32,7 +32,28 @@ bool runSyncTests(std::string& errOut)
 {
     using namespace volt10::sync;
 
-    // 1. Ableton Link Bridge lifecycle (Standalone): enable, tempo, quantum, start/stop, audio tick
+    // 1. Standalone Internal Clock immediate start/stop
+    {
+        ClockEngine clk(true);
+        clk.prepare(48000.0);
+        clk.setPlaying(true);
+        const auto s1 = clk.advanceBlock(false, 120.0, nullptr, 480);
+        const double expected = (120.0 / 60.0) * (480.0 / 48000.0);
+        if (!s1.isPlaying || std::abs((s1.endPpq - s1.startPpq) - expected) > 1e-6 || s1.startPpq != 0.0)
+        {
+            errOut = "Standalone internal clock did not start immediately at PPQ 0";
+            return false;
+        }
+        clk.setPlaying(false);
+        const auto s2 = clk.advanceBlock(false, 120.0, nullptr, 480);
+        if (s2.isPlaying)
+        {
+            errOut = "Standalone internal clock did not stop cleanly";
+            return false;
+        }
+    }
+
+    // 2. Ableton Link Bridge lifecycle + 2-peer discovery & BPM sync
     {
         LinkBridge bridge(120.0);
         bridge.setEnabled(true);
@@ -51,7 +72,6 @@ bool runSyncTests(std::string& errOut)
             return false;
         }
 
-        // Verify 2-peer Ableton Link session discovery, BPM sync & Start/Stop sync on localhost
         LinkBridge peer2(120.0);
         peer2.setEnabled(true);
         bool discovered = false;
@@ -93,7 +113,7 @@ bool runSyncTests(std::string& errOut)
         bridge.setEnabled(false);
     }
 
-    // 2. Host Sync (Plugin VST3/AU) sample-accurate AudioPlayHead
+    // 3. Plugin VST3/AU Host Sync (sample-accurate AudioPlayHead)
     {
         ClockEngine clk(false);
         clk.prepare(48000.0);
@@ -103,9 +123,7 @@ bool runSyncTests(std::string& errOut)
         ph.ppq = 4.0;
         ph.playing = true;
 
-        juce::MidiBuffer emptyMidi;
-        const auto s1 = clk.advanceBlock(ClockSource::Host, 120.0, &ph, emptyMidi, 480);
-        // 480 samples at 48kHz = 0.01s; at 140 BPM => 140/60 * 0.01 = 0.023333... PPQ
+        const auto s1 = clk.advanceBlock(true, 120.0, &ph, 480);
         const double expectedDelta = (140.0 / 60.0) * (480.0 / 48000.0);
         if (!s1.isPlaying || !s1.hostLocked || !s1.jumped ||
             std::abs(s1.bpm - 140.0) > 0.01 ||
@@ -115,42 +133,19 @@ bool runSyncTests(std::string& errOut)
             return false;
         }
 
-        // Next contiguous block should NOT mark jumped
         ph.ppq = s1.endPpq;
-        const auto s2 = clk.advanceBlock(ClockSource::Host, 120.0, &ph, emptyMidi, 480);
+        const auto s2 = clk.advanceBlock(true, 120.0, &ph, 480);
         if (s2.jumped)
         {
             errOut = "Host Sync falsely flagged jump on contiguous block";
             return false;
         }
 
-        // DAW loop jump back to 0.0 MUST flag jumped
         ph.ppq = 0.0;
-        const auto s3 = clk.advanceBlock(ClockSource::Host, 120.0, &ph, emptyMidi, 480);
+        const auto s3 = clk.advanceBlock(true, 120.0, &ph, 480);
         if (!s3.jumped)
         {
             errOut = "Host Sync failed to detect DAW loop jump";
-            return false;
-        }
-    }
-
-    // 3. MIDI Clock Out (24 PPQ) generation
-    {
-        MidiClockHandler mch;
-        mch.prepare(48000.0);
-        juce::MidiBuffer out;
-        // 1 full quarter note -> 24 clock ticks + 1 Start
-        mch.generateOutgoingClock(out, 0.0, 1.0, 24000, true, 1);
-        int starts = 0, clocks = 0;
-        for (const auto meta : out)
-        {
-            if (meta.getMessage().isMidiStart()) ++starts;
-            if (meta.getMessage().isMidiClock()) ++clocks;
-        }
-        if (starts != 1 || clocks != 24)
-        {
-            errOut = "MIDI Clock Out expected 1 Start + 24 clocks, got " +
-                     std::to_string(starts) + " / " + std::to_string(clocks);
             return false;
         }
     }

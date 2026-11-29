@@ -686,4 +686,115 @@ void GainReductionLed::paint(juce::Graphics& g)
     g.drawFittedText("GR", getLocalBounds().removeFromBottom(10), juce::Justification::centred, 1);
 }
 
+// =============================================================================
+// DraggableValuePill
+// =============================================================================
+DraggableValuePill::DraggableValuePill(const juce::String& labelText,
+                                       double minVal,
+                                       double maxVal,
+                                       double stepVal,
+                                       double defaultVal,
+                                       const juce::String& suffixText,
+                                       int decimalPlaces,
+                                       bool showStepButtons)
+    : label(labelText),
+      suffix(suffixText),
+      minValue(minVal),
+      maxValue(maxVal),
+      stepSize(std::max(0.01, stepVal)),
+      defaultValue(defaultVal),
+      value(std::clamp(defaultVal, minVal, maxVal)),
+      decimals(decimalPlaces),
+      stepButtons(showStepButtons)
+{
+    setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+}
+
+void DraggableValuePill::setValue(double newVal, bool notify)
+{
+    const double snapped = std::round(std::clamp(newVal, minValue, maxValue) / stepSize) * stepSize;
+    const double clamped = std::clamp(snapped, minValue, maxValue);
+    if (std::abs(clamped - value) > 1e-6)
+    {
+        value = clamped;
+        repaint();
+        if (notify && onValueChanged)
+            onValueChanged(value);
+    }
+}
+
+void DraggableValuePill::paint(juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(VoltTheme::panelDarkBg);
+    g.fillRoundedRectangle(b, 4.0f);
+    g.setColour(highlighted ? VoltTheme::accentAmber : VoltTheme::dividerLine);
+    g.drawRoundedRectangle(b, 4.0f, highlighted ? 1.3f : 1.0f);
+
+    if (label.isNotEmpty())
+    {
+        auto lblArea = getLocalBounds().removeFromTop(12);
+        g.setColour(VoltTheme::textMuted);
+        g.setFont(juce::FontOptions(8.0f, juce::Font::bold));
+        g.drawFittedText(label, lblArea, juce::Justification::centred, 1);
+    }
+
+    auto valArea = getLocalBounds();
+    if (label.isNotEmpty())
+        valArea.removeFromTop(10);
+
+    if (stepButtons)
+    {
+        auto leftZone = valArea.removeFromLeft(16);
+        auto rightZone = valArea.removeFromRight(16);
+        g.setColour(VoltTheme::textSecondary);
+        g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+        g.drawText("-", leftZone, juce::Justification::centred);
+        g.drawText("+", rightZone, juce::Justification::centred);
+    }
+
+    const juce::String txt = (decimals > 0 ? juce::String(value, decimals) : juce::String(static_cast<int>(std::lround(value)))) + suffix;
+    g.setColour(highlighted ? VoltTheme::accentAmberGlow : VoltTheme::accentAmber);
+    g.setFont(juce::FontOptions(stepButtons ? 11.5f : 13.0f, juce::Font::bold));
+    g.drawFittedText(txt, valArea, juce::Justification::centred, 1);
+}
+
+void DraggableValuePill::mouseDown(const juce::MouseEvent& e)
+{
+    if (stepButtons)
+    {
+        if (e.x <= 16)
+        {
+            setValue(value - stepSize, true);
+            return;
+        }
+        if (e.x >= getWidth() - 16)
+        {
+            setValue(value + stepSize, true);
+            return;
+        }
+    }
+    dragStartValue = value;
+    dragStartY = e.y;
+}
+
+void DraggableValuePill::mouseDrag(const juce::MouseEvent& e)
+{
+    const int dy = dragStartY - e.y;
+    const double sens = e.mods.isShiftDown() ? 0.15 : 0.45;
+    const double delta = static_cast<double>(dy) * stepSize * sens;
+    setValue(dragStartValue + delta, true);
+}
+
+void DraggableValuePill::mouseDoubleClick(const juce::MouseEvent&)
+{
+    setValue(defaultValue, true);
+}
+
+void DraggableValuePill::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    if (std::abs(wheel.deltaY) > 0.001f)
+        setValue(value + (wheel.deltaY > 0.0f ? stepSize : -stepSize), true);
+}
+
 } // namespace volt10::ui

@@ -43,8 +43,8 @@ bool runProcessorIntegrationTests(std::string& errOut)
         }
 
         proc.prepareToPlay(48000.0, 512);
-        // Set internal sync & stopped so only MIDI triggers fire
-        proc.setSyncModeIndex(static_cast<int>(sync::ClockSource::Internal));
+        proc.setHostSyncEnabled(false);
+        proc.setPlaying(false);
 
         for (int v = 0; v < kNumVoices; ++v)
         {
@@ -60,7 +60,6 @@ bool runProcessorIntegrationTests(std::string& errOut)
                 proc.processBlock(buf, midi);
                 midi.clear();
 
-                // Check Master L/R (channels 0 & 1)
                 for (int i = 0; i < 512; ++i)
                 {
                     const float ml = buf.getSample(0, i);
@@ -85,12 +84,37 @@ bool runProcessorIntegrationTests(std::string& errOut)
         }
     }
 
-    // 2. Host Sync AudioPlayHead driving the factory demo pattern in processBlock
+    // 2. Internal PLAY immediately moves all 10 playheads and triggers audio
     {
         Volt10AudioProcessor proc;
         proc.enableAllBuses();
         proc.prepareToPlay(48000.0, 256);
-        proc.setSyncModeIndex(static_cast<int>(sync::ClockSource::Host));
+        proc.setHostSyncEnabled(false);
+        proc.setPlaying(true);
+
+        float masterEnergy = 0.0f;
+        juce::AudioBuffer<float> buf(12, 256);
+        for (int b = 0; b < 40; ++b)
+        {
+            juce::MidiBuffer midi;
+            proc.processBlock(buf, midi);
+            for (int i = 0; i < 256; ++i)
+                masterEnergy += buf.getSample(0, i) * buf.getSample(0, i);
+        }
+
+        if (masterEnergy < 0.5f || proc.getSequencerState().getPlayheadStep(0) < 0)
+        {
+            errOut = "Internal PLAY failed to advance playhead and fire audio";
+            return false;
+        }
+    }
+
+    // 3. Host Sync AudioPlayHead driving the factory preset pattern in processBlock
+    {
+        Volt10AudioProcessor proc;
+        proc.enableAllBuses();
+        proc.prepareToPlay(48000.0, 256);
+        proc.setHostSyncEnabled(true);
 
         IntegrationPlayHead ph;
         ph.bpm = 125.0;
@@ -123,13 +147,13 @@ bool runProcessorIntegrationTests(std::string& errOut)
         }
     }
 
-    // 3. State serialization round-trip (APVTS + SequencerMemory)
+    // 4. DAW State serialization round-trip (APVTS + GridSequencer)
     {
         Volt10AudioProcessor p1;
         p1.setBpmValue(142.5f);
-        p1.setMasterLength(32);
-        seq::StepData st{ true, false, 5, 6, -20 };
-        p1.updateStep(3, 10, st);
+        p1.setSwingValue(28.0f);
+        p1.getSequencerState().setTrackLength(3, 11);
+        p1.getSequencerState().setStep(3, 9, { true, true, 75, 4 });
 
         juce::MemoryBlock state;
         p1.getStateInformation(state);
@@ -137,10 +161,12 @@ bool runProcessorIntegrationTests(std::string& errOut)
         Volt10AudioProcessor p2;
         p2.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
 
-        const auto& restoredSt = p2.getUiWorkingPattern().tracks[3].steps[10];
-        if (p2.getUiWorkingPattern().masterLength != 32 ||
-            !restoredSt.active || restoredSt.accented ||
-            restoredSt.ratchet != 5 || restoredSt.oddsProb != 6 || restoredSt.microTiming != -20)
+        const auto restoredSt = p2.getSequencerState().getStep(3, 9);
+        if (std::abs(p2.getBpmValue() - 142.5f) > 0.2f ||
+            std::abs(p2.getSwingValue() - 28.0f) > 0.5f ||
+            p2.getSequencerState().getTrackLength(3) != 11 ||
+            !restoredSt.active || !restoredSt.accent ||
+            restoredSt.probability != 75 || restoredSt.ratchet != 4)
         {
             errOut = "Processor state save/load round-trip failed";
             return false;
