@@ -480,11 +480,42 @@ body {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 16 / 9.6;
-  object-fit: cover;
+  aspect-ratio: 2724 / 1536;
+  object-fit: contain;
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-chassis);
+}
+
+.section-shot {
+  margin: 0 0 24px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: clamp(8px, 1.2vw, 14px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+
+.section-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2724 / 1536;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-chassis);
+}
+
+.section-shot figcaption {
+  margin-top: 10px;
+  padding-inline: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .preview-caption {
