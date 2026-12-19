@@ -1,6 +1,6 @@
 /* ==========================================================================
    MFDM - Drum Machine — Industrial Hardware Design System
-   Exact palette match with the macOS app (#121418 / #181A1F / #F5B800)
+   Web palette (#121418 / #181A1F / #F5B800); macOS app VoltLookAndFeel.h uses #14161A / #1B1E24 / #F2B705
    ========================================================================== */
 
 :root {
