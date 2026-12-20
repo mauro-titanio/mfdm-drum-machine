@@ -45,7 +45,7 @@ ConfigureAbletonLink(${ableton_link_SOURCE_DIR})
 juce_add_plugin(MFDM
     PRODUCT_NAME "MFDM - Drum Machine"
     COMPANY_NAME "MFDM Audio"
-    COMPANY_WEBSITE "https://mfdmaudio.local"
+    COMPANY_WEBSITE "https://github.com/mauro-titanio/mfdm-drum-machine"
     BUNDLE_ID "com.mfdm.drummachine"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
