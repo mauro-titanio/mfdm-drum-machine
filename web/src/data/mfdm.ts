@@ -131,11 +131,11 @@ export const FACTORY_PRESETS: PresetSpec[] = [
   { id: '06', name: 'Sexual Healing', bpm: 94, steps: '16', swing: '8%', tag: 'Slow 808 Groove' },
   { id: '07', name: 'Billie Jean', bpm: 117, steps: '16', swing: '0%', tag: 'Surgical Pop/Funk' },
   { id: '08', name: 'Detroit 909', bpm: 126, steps: '16', swing: '4%', tag: 'Detroit Techno' },
-  { id: '09', name: 'Amen Break', bpm: 165, steps: '16', swing: '0%', tag: 'Jungle / DnB' },
-  { id: '10', name: 'Boom Bap 90s', bpm: 92, steps: '16', swing: '42%', tag: 'Hip-Hop' },
-  { id: '11', name: 'Acid House', bpm: 122, steps: '16', swing: '10%', tag: 'Chicago House' },
-  { id: '12', name: 'UK Garage 2-Step', bpm: 132, steps: '16', swing: '54%', tag: '2-Step UKG' },
-  { id: '13', name: 'Berlin Dub', bpm: 124, steps: '12–16', swing: '14%', tag: 'Dub Techno' },
+  { id: '09', name: 'Amen Break', bpm: 168, steps: '32', swing: '0%', tag: 'Jungle / DnB' },
+  { id: '10', name: 'Funky Drummer', bpm: 100, steps: '16', swing: '18%', tag: 'Funk Break' },
+  { id: '11', name: 'Acid House', bpm: 124, steps: '16', swing: '10%', tag: 'Chicago House' },
+  { id: '12', name: '90s Boom Bap', bpm: 92, steps: '16', swing: '24%', tag: 'Hip-Hop' },
+  { id: '13', name: 'Berlin Dub', bpm: 128, steps: '7–16', swing: '6%', tag: 'Dub Techno' },
 ];
 
 export const GATEKEEPER_CMD = `sudo xattr -cr "/Applications/MFDM - Drum Machine.app" && \\

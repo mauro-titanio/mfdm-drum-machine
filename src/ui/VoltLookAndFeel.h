@@ -31,6 +31,11 @@ namespace VoltTheme
     inline const juce::Colour keycapTop       { 0xFF323742 };
     inline const juce::Colour keycapBody      { 0xFF232730 };
     inline const juce::Colour keycapPressed   { 0xFF1A1D24 };
+
+    inline juce::Font monoFont(float height, int styleFlags = juce::Font::plain)
+    {
+        return juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), height, styleFlags));
+    }
 }
 
 class VoltLookAndFeel : public juce::LookAndFeel_V4

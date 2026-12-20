@@ -92,6 +92,6 @@ Sitio estático promocional construido con Astro (listo para Vercel o GitHub Pag
 
 ```bash
 cd web
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
