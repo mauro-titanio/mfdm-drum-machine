@@ -1,37 +1,35 @@
 /* ==========================================================================
    MFDM - Drum Machine — Industrial Hardware Design System
-   Exact palette match with DESIGN.md & VoltLookAndFeel.h (#14161A / #1B1E24 / #F2B705)
+   Web palette (#121418 / #181A1F / #F5B800); macOS app VoltLookAndFeel.h uses #14161A / #1B1E24 / #F2B705
    ========================================================================== */
 
 :root {
   color-scheme: only dark;
 
-  --bg-chassis: #14161a;
-  --bg-panel: #1b1e24;
-  --bg-panel-elevated: #22262e;
-  --bg-well: #121418;
-  --border-subtle: #2d333e;
-  --border-strong: #3a414f;
+  --bg-chassis: #121418;
+  --bg-panel: #181a1f;
+  --bg-panel-elevated: #1e2128;
+  --bg-well: #0d0f13;
+  --border-subtle: #282c36;
+  --border-strong: #373c49;
 
-  --amber: #f2b705;
-  --amber-bright: #ffdc6b;
-  --amber-dim: #6e5306;
-  --amber-glow: rgba(242, 183, 5, 0.14);
-  --amber-border: rgba(242, 183, 5, 0.42);
-  --sync: #22c55e;
-  --alert: #ef4444;
+  --amber: #f5b800;
+  --amber-bright: #ffcb33;
+  --amber-dim: #c29100;
+  --amber-glow: rgba(245, 184, 0, 0.14);
+  --amber-border: rgba(245, 184, 0, 0.36);
 
-  --text-primary: #eceff4;
+  --text-primary: #eef1f6;
   --text-secondary: #cfd4dc;
-  --text-muted: #939aa8;
+  --text-muted: #939ba9;
 
-  --font-display: 'Chakra Petch', sans-serif;
-  --font-sans: 'Chakra Petch', sans-serif;
+  --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
 
   --radius-sm: 4px;
-  --radius-md: 4px;
-  --radius-lg: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --max-width: 1160px;
 }
 
@@ -64,13 +62,13 @@ html {
 body {
   margin: 0;
   background-color: var(--bg-chassis);
+  background-image:
+    radial-gradient(ellipse 80% 42% at 50% -10%, rgba(245, 184, 0, 0.08), transparent 65%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
   color: var(--text-primary);
   line-height: 1.6;
-}
-
-code,
-pre {
-  font-variant-numeric: tabular-nums;
 }
 
 ::selection {
@@ -124,7 +122,8 @@ pre {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--bg-chassis);
+  background: rgba(18, 20, 24, 0.88);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -147,7 +146,7 @@ pre {
 .brand-icon {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   border: 1px solid var(--border-strong);
   display: block;
 }
@@ -216,11 +215,12 @@ pre {
   text-transform: uppercase;
   text-decoration: none;
   border-radius: var(--radius-sm);
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .header-cta:hover {
   background: var(--amber-bright);
+  transform: translateY(-1px);
 }
 
 @media (max-width: 760px) {
@@ -251,7 +251,7 @@ pre {
   padding: 5px 12px;
   background: var(--bg-panel);
   border: 1px solid var(--amber-border);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   font-family: var(--font-mono);
   font-size: 0.76rem;
   letter-spacing: 0.06em;
@@ -264,6 +264,7 @@ pre {
   height: 7px;
   border-radius: 50%;
   background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
   flex: none;
 }
 
@@ -277,8 +278,9 @@ pre {
 .hero-icon {
   width: clamp(52px, 7vw, 68px);
   height: clamp(52px, 7vw, 68px);
-  border-radius: var(--radius-sm);
+  border-radius: 14px;
   border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   flex: none;
 }
 
@@ -316,6 +318,7 @@ pre {
   border: 1px solid var(--amber-border);
   border-radius: var(--radius-md);
   overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
 }
 
 .quick-install-head {
@@ -325,7 +328,7 @@ pre {
   flex-wrap: wrap;
   gap: 10px;
   padding: 9px 14px;
-  background: var(--bg-panel);
+  background: linear-gradient(90deg, rgba(245, 184, 0, 0.14), rgba(21, 24, 30, 0.95) 65%);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -406,11 +409,14 @@ pre {
   text-decoration: none;
   border-radius: var(--radius-md);
   border: 1px solid var(--amber-bright);
-  transition: background-color 0.15s ease;
+  box-shadow: 0 8px 28px rgba(245, 184, 0, 0.22);
+  transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .btn-primary:hover {
   background: var(--amber-bright);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(245, 184, 0, 0.3);
 }
 
 .btn-secondary {
@@ -471,6 +477,9 @@ pre {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   overflow: hidden;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .preview-toolbar {
@@ -480,7 +489,7 @@ pre {
   flex-wrap: wrap;
   gap: 12px;
   padding: 12px 16px;
-  background: var(--bg-chassis);
+  background: #14171c;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -490,7 +499,7 @@ pre {
   gap: 6px;
   background: var(--bg-well);
   padding: 4px;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 1px solid var(--border-subtle);
 }
 
@@ -556,7 +565,7 @@ pre {
   height: auto;
   aspect-ratio: 2724 / 1536;
   object-fit: contain;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-chassis);
 }
@@ -567,6 +576,7 @@ pre {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: clamp(8px, 1.2vw, 14px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
 }
 
 .section-shot img {
@@ -574,7 +584,7 @@ pre {
   width: 100%;
   height: auto;
   aspect-ratio: 2724 / 1536;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-chassis);
 }
@@ -698,7 +708,6 @@ pre {
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   font-weight: 600;
   color: var(--amber);
@@ -742,7 +751,7 @@ pre {
 /* Master Bus Module */
 .master-rack {
   margin-top: 16px;
-  background: var(--bg-panel);
+  background: linear-gradient(180deg, #1b1e25 0%, #16181e 100%);
   border: 1px solid var(--amber-border);
   border-radius: var(--radius-lg);
   padding: clamp(18px, 2.5vw, 26px);
@@ -787,7 +796,7 @@ pre {
 }
 
 .master-item {
-  background: var(--bg-well);
+  background: rgba(13, 15, 19, 0.72);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 14px 16px;
@@ -832,7 +841,7 @@ pre {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   background: var(--amber-glow);
   border: 1px solid var(--amber-border);
   color: var(--amber);
@@ -896,7 +905,7 @@ pre {
 .preset-chip {
   background: var(--bg-well);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -912,7 +921,6 @@ pre {
 
 .preset-name {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-primary);
@@ -925,7 +933,6 @@ pre {
 
 .preset-bpm {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 0.72rem;
   color: var(--amber);
   white-space: nowrap;
@@ -933,7 +940,6 @@ pre {
 
 .preset-meta {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   color: var(--text-muted);
 }
@@ -967,11 +973,10 @@ pre {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-sm);
+  border-radius: 5px;
   background: var(--amber);
   color: var(--bg-chassis);
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -1030,7 +1035,7 @@ pre {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  background: var(--bg-panel);
+  background: #15181e;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -1098,7 +1103,7 @@ pre {
    ========================================================================== */
 .site-footer {
   border-top: 1px solid var(--border-subtle);
-  background: var(--bg-well);
+  background: #0e1014;
   padding-block: 28px;
 }
 

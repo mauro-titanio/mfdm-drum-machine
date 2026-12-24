@@ -73,7 +73,7 @@ void VoltLookAndFeel::drawRotarySlider(juce::Graphics& g,
                    isMajor ? 1.35f : 0.95f);
     }
 
-    // 3. Crisp flat amber value arc
+    // 3. Crisp glowing amber value arc
     {
         juce::Path arc;
         if (isBipolar)
@@ -81,32 +81,43 @@ void VoltLookAndFeel::drawRotarySlider(juce::Graphics& g,
         else
             arc.addCentredArc(cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, angle, true);
 
+        g.setColour(VoltTheme::accentAmber.withAlpha(0.25f));
+        g.strokePath(arc, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         g.setColour(isLevelKnob ? VoltTheme::accentAmberGlow : VoltTheme::accentAmber);
         g.strokePath(arc, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // 4. Flat outer skirt with crisp rim stroke
-    g.setColour(isSilverCap ? VoltTheme::knobSilverRing : VoltTheme::knobDarkRing);
+    // 4. Knob drop shadow + knurled outer skirt
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.fillEllipse(cx - knobR + 0.8f, cy - knobR + 2.0f, knobR * 2.0f, knobR * 2.0f);
+
+    juce::ColourGradient skirtGrad(
+        isSilverCap ? VoltTheme::knobSilverRing.brighter(0.18f) : VoltTheme::knobDarkRing.brighter(0.14f),
+        cx, cy - knobR,
+        VoltTheme::panelDarkBg,
+        cx, cy + knobR, false);
+    g.setGradientFill(skirtGrad);
     g.fillEllipse(cx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f);
 
+    // Subtle amber outer rim on voice LEVEL knobs for instant visual hierarchy
     if (isLevelKnob)
     {
-        g.setColour(VoltTheme::accentAmber);
-        g.drawEllipse(cx - knobR + 0.5f, cy - knobR + 0.5f, (knobR - 0.5f) * 2.0f, (knobR - 0.5f) * 2.0f, 1.2f);
-    }
-    else
-    {
-        g.setColour(isSilverCap ? VoltTheme::dividerLine : VoltTheme::panelBorder);
-        g.drawEllipse(cx - knobR + 0.5f, cy - knobR + 0.5f, (knobR - 0.5f) * 2.0f, (knobR - 0.5f) * 2.0f, 1.0f);
+        g.setColour(VoltTheme::accentAmber.withAlpha(0.75f));
+        g.drawEllipse(cx - knobR + 0.6f, cy - knobR + 0.6f, (knobR - 0.6f) * 2.0f, (knobR - 0.6f) * 2.0f, 1.3f);
     }
 
-    // 5. Flat inner cap
+    // 5. Inner brushed cap
     const float capR = knobR * 0.78f;
-    g.setColour(isSilverCap ? VoltTheme::knobSilverCap : VoltTheme::knobDarkCap);
+    juce::ColourGradient capGrad(
+        isSilverCap ? VoltTheme::knobSilverCap.brighter(0.22f) : VoltTheme::knobDarkCap.brighter(0.16f),
+        cx - capR * 0.35f, cy - capR * 0.55f,
+        isSilverCap ? VoltTheme::knobSilverCap.darker(0.32f) : VoltTheme::knobDarkCap.darker(0.45f),
+        cx + capR * 0.35f, cy + capR * 0.55f, false);
+    g.setGradientFill(capGrad);
     g.fillEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
 
-    g.setColour(isSilverCap ? VoltTheme::knobSilverRing : VoltTheme::dividerLine);
-    g.drawEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 1.0f);
+    g.setColour(isSilverCap ? juce::Colours::white.withAlpha(0.35f) : VoltTheme::dividerLine.withAlpha(0.75f));
+    g.drawEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 0.95f);
 
     // 6. Crisp pointer bar
     const float ptrAng = angle - juce::MathConstants<float>::halfPi;
@@ -147,7 +158,7 @@ void VoltLookAndFeel::drawButtonText(juce::Graphics& g,
     g.setColour(textCol);
 
     const float fontH = std::clamp(static_cast<float>(button.getHeight()) * 0.46f, 10.0f, 13.0f);
-    g.setFont(VoltTheme::monoFont(fontH, juce::Font::bold));
+    g.setFont(juce::FontOptions(fontH, juce::Font::bold));
 
     // Tight 2px padding prevents JUCE's default ellipsis truncation on compact M / S / X buttons
     auto textBounds = button.getLocalBounds().reduced(2, 1);
