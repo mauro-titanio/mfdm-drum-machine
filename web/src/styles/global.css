@@ -1152,3 +1152,15 @@ body {
 .footer-links a:hover {
   color: var(--amber);
 }
+
+.midi-pill,
+.preset-bpm,
+.preset-meta,
+.preview-meta,
+.footer-version {
+  font-variant-numeric: tabular-nums;
+}
+
+.install-download-link {
+  color: var(--amber);
+}
