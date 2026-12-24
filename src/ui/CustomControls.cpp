@@ -163,7 +163,7 @@ void VoltKnob::paint(juce::Graphics& g)
         g.setColour(VoltTheme::accentAmber.withAlpha(isDragging ? 0.95f : 0.65f));
         g.drawRoundedRectangle(badge, 3.0f, 1.0f);
         g.setColour(VoltTheme::accentAmberGlow);
-        g.setFont(VoltTheme::monoFont(9.8f, juce::Font::bold));
+        g.setFont(juce::FontOptions(9.8f, juce::Font::bold));
         g.drawFittedText(formatCurrentValue(), badge.toNearestInt().reduced(2, 0), juce::Justification::centred, 1);
     }
     else
@@ -497,10 +497,13 @@ void DataEncoder::paint(juce::Graphics& g)
                    cx + std::cos(a) * outerR,         cy + std::sin(a) * outerR, 1.0f);
     }
 
-    g.setColour(isDown ? VoltTheme::panelDarkBg : VoltTheme::knobDarkRing);
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.fillEllipse(cx - knobR + 1.0f, cy - knobR + 2.0f, knobR * 2.0f, knobR * 2.0f);
+
+    juce::ColourGradient grad(VoltTheme::knobDarkRing.brighter(isDown ? 0.0f : 0.16f), cx, cy - knobR,
+                              VoltTheme::panelDarkBg, cx, cy + knobR, false);
+    g.setGradientFill(grad);
     g.fillEllipse(cx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f);
-    g.setColour(VoltTheme::dividerLine);
-    g.drawEllipse(cx - knobR + 0.5f, cy - knobR + 0.5f, (knobR - 0.5f) * 2.0f, (knobR - 0.5f) * 2.0f, 1.0f);
 
     const float innerR = knobR * 0.74f;
     g.setColour(isDown ? VoltTheme::panelDarkBg : VoltTheme::knobDarkCap);
@@ -917,7 +920,7 @@ void DraggableValuePill::paint(juce::Graphics& g)
         g.drawVerticalLine(rightZone.getX(),    static_cast<float>(valArea.getY() + 3), static_cast<float>(valArea.getBottom() - 3));
 
         g.setColour(value > minValue + 1e-6 ? VoltTheme::textPrimary : VoltTheme::textMuted);
-        g.setFont(VoltTheme::monoFont(13.0f, juce::Font::bold));
+        g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
         g.drawText("-", leftZone, juce::Justification::centred);
 
         g.setColour(value < maxValue - 1e-6 ? VoltTheme::textPrimary : VoltTheme::textMuted);
@@ -926,7 +929,7 @@ void DraggableValuePill::paint(juce::Graphics& g)
 
     const juce::String txt = (decimals > 0 ? juce::String(value, decimals) : juce::String(static_cast<int>(std::lround(value)))) + suffix;
     g.setColour(highlighted ? VoltTheme::accentAmberGlow : VoltTheme::accentAmber);
-    g.setFont(VoltTheme::monoFont(stepButtons ? 12.0f : 13.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(stepButtons ? 12.0f : 13.0f, juce::Font::bold));
     g.drawFittedText(txt, valArea, juce::Justification::centred, 1);
 }
 

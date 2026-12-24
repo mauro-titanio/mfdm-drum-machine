@@ -145,14 +145,14 @@ void TopBarComponent::paint(juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat().reduced(1.5f);
     g.setColour(VoltTheme::panelBg);
-    g.fillRoundedRectangle(b, 4.0f);
+    g.fillRoundedRectangle(b, 5.0f);
 
     // Subtle top accent hairline
     g.setColour(VoltTheme::accentAmber.withAlpha(0.85f));
     g.fillRoundedRectangle(b.getX(), b.getY(), b.getWidth(), 3.0f, 2.0f);
 
     g.setColour(VoltTheme::panelBorder);
-    g.drawRoundedRectangle(b, 4.0f, 1.0f);
+    g.drawRoundedRectangle(b, 5.0f, 1.0f);
 
     // Brand Logo Block: "MFDM - Drum Machine"
     auto brand = getLocalBounds().reduced(10, 8).removeFromLeft(205);
@@ -160,7 +160,7 @@ void TopBarComponent::paint(juce::Graphics& g)
     g.setColour(VoltTheme::accentAmber);
     g.fillRoundedRectangle(badge, 4.0f);
     g.setColour(VoltTheme::chassisBg);
-    g.setFont(VoltTheme::monoFont(16.0f, juce::Font::bold));
+    g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
     g.drawText("MFDM", badge.toNearestInt(), juce::Justification::centred);
 
     brand.removeFromLeft(8);

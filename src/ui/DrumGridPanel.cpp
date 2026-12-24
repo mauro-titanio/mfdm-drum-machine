@@ -159,19 +159,19 @@ void DrumGridCanvas::paint(juce::Graphics& g)
                     {
                         const int vPct = static_cast<int>(std::lround(step.velocity * 100.0f));
                         g.setColour(vPct > 55 ? VoltTheme::chassisBg : VoltTheme::textPrimary);
-                        g.setFont(VoltTheme::monoFont(8.4f, juce::Font::bold));
+                        g.setFont(juce::FontOptions(8.4f, juce::Font::bold));
                         g.drawFittedText(juce::String(vPct), inner.toNearestInt(), juce::Justification::centred, 1);
                     }
                     else if (editMode == GridEditMode::Probability)
                     {
                         g.setColour(step.probability > 55 ? VoltTheme::chassisBg : VoltTheme::textPrimary);
-                        g.setFont(VoltTheme::monoFont(8.4f, juce::Font::bold));
+                        g.setFont(juce::FontOptions(8.4f, juce::Font::bold));
                         g.drawFittedText(juce::String(step.probability), inner.toNearestInt(), juce::Justification::centred, 1);
                     }
                     else if (editMode == GridEditMode::Accent && step.accent)
                     {
                         g.setColour(VoltTheme::chassisBg);
-                        g.setFont(VoltTheme::monoFont(9.5f, juce::Font::bold));
+                        g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
                         g.drawFittedText("A", inner.toNearestInt(), juce::Justification::centred, 1);
                     }
                     else if (editMode == GridEditMode::Ratchet || step.ratchet > 1)
@@ -180,13 +180,13 @@ void DrumGridCanvas::paint(juce::Graphics& g)
                         g.setColour(VoltTheme::chassisBg.withAlpha(0.84f));
                         g.fillRoundedRectangle(badge, 2.0f);
                         g.setColour(step.ratchet > 1 ? VoltTheme::accentAmberGlow : VoltTheme::textSecondary);
-                        g.setFont(VoltTheme::monoFont(8.8f, juce::Font::bold));
+                        g.setFont(juce::FontOptions(8.8f, juce::Font::bold));
                         g.drawFittedText(juce::String(step.ratchet) + "x", badge.toNearestInt(), juce::Justification::centred, 1);
                     }
                     else if (editMode == GridEditMode::Trigger && step.probability < 100)
                     {
                         g.setColour(VoltTheme::chassisBg);
-                        g.setFont(VoltTheme::monoFont(7.8f, juce::Font::bold));
+                        g.setFont(juce::FontOptions(7.8f, juce::Font::bold));
                         g.drawFittedText(juce::String(step.probability) + "%", inner.toNearestInt(), juce::Justification::centred, 1);
                     }
                 }
@@ -606,9 +606,9 @@ void DrumGridPanel::paint(juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat().reduced(1.5f);
     g.setColour(VoltTheme::panelBg);
-    g.fillRoundedRectangle(b, 4.0f);
+    g.fillRoundedRectangle(b, 5.0f);
     g.setColour(VoltTheme::panelBorder);
-    g.drawRoundedRectangle(b, 4.0f, 1.0f);
+    g.drawRoundedRectangle(b, 5.0f, 1.0f);
 
     // Dynamic context-sensitive help bar
     auto subArea = getLocalBounds().reduced(8, 4).removeFromTop(kSubBarHeight);
@@ -637,7 +637,7 @@ void DrumGridPanel::paint(juce::Graphics& g)
     {
         const bool isBeatStart = (col % 4 == 0);
         g.setColour(isBeatStart ? VoltTheme::accentAmber : VoltTheme::textMuted);
-        g.setFont(VoltTheme::monoFont(isBeatStart ? 9.5f : 8.2f, isBeatStart ? juce::Font::bold : juce::Font::plain));
+        g.setFont(juce::FontOptions(isBeatStart ? 9.5f : 8.2f, isBeatStart ? juce::Font::bold : juce::Font::plain));
         auto cell = juce::Rectangle<int>(
             ruler.getX() + static_cast<int>(std::round(static_cast<float>(col) * stepW)),
             ruler.getY(),
