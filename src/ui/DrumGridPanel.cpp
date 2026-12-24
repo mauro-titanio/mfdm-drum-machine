@@ -160,13 +160,13 @@ void DrumGridCanvas::paint(juce::Graphics& g)
                         const int vPct = static_cast<int>(std::lround(step.velocity * 100.0f));
                         g.setColour(vPct > 55 ? VoltTheme::chassisBg : VoltTheme::textPrimary);
                         g.setFont(juce::FontOptions(8.4f, juce::Font::bold));
-                        g.drawFittedText(juce::String(vPct), inner.toNearestInt(), juce::Justification::centred, 1);
+                        g.drawFittedText(juce::String(vPct) + "%", inner.toNearestInt(), juce::Justification::centred, 1);
                     }
                     else if (editMode == GridEditMode::Probability)
                     {
                         g.setColour(step.probability > 55 ? VoltTheme::chassisBg : VoltTheme::textPrimary);
                         g.setFont(juce::FontOptions(8.4f, juce::Font::bold));
-                        g.drawFittedText(juce::String(step.probability), inner.toNearestInt(), juce::Justification::centred, 1);
+                        g.drawFittedText(juce::String(step.probability) + "%", inner.toNearestInt(), juce::Justification::centred, 1);
                     }
                     else if (editMode == GridEditMode::Accent && step.accent)
                     {

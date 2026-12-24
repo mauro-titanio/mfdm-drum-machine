@@ -93,35 +93,6 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             </a>
           </div>
 
-          <div class="quick-install-box">
-            <div class="quick-install-head">
-              <span class="quick-install-title">
-                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="4 17 10 11 4 5" />
-                  <line x1="12" x2="20" y1="19" y2="19" />
-                </svg>
-                Quick Install (Terminal — Recommended, bypasses macOS Gatekeeper)
-              </span>
-              <button
-                type="button"
-                class="copy-btn"
-                data-copy-target="hero-install-cmd"
-                data-copy-announcement="Quick Install command copied to clipboard."
-                aria-label="Copy Hero 1-line Quick Install command"
-              >
-                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                </svg>
-                <span class="copy-label">Copy</span>
-              </button>
-            </div>
-            <pre class="quick-install-code"><code id="hero-install-cmd">{SITE_CONFIG.quickInstallCmd}</code></pre>
-            <p class="quick-install-hint">
-              Installs Standalone (<code>/Applications</code>), VST3 &amp; AU cleanly without browser quarantine. Prefer manual ZIP? Run <code>sudo xattr -cr "/Applications/MFDM - Drum Machine.app"</code> after extracting.
-            </p>
-          </div>
-
           <ul class="badge-row" role="list">
             {FORMAT_BADGES.map((badge) => (
               <li class="format-badge">
@@ -163,7 +134,7 @@ const base = import.meta.env.BASE_URL.endsWith('/')
 
             <div class="preview-meta">
               <span>Live macOS Retina Capture · 2724×1536</span>
-              <code>09 - Amen Break · 168 BPM</code>
+              <code>SYNTH · 09 - Amen Break (168 BPM)</code>
             </div>
           </div>
 
@@ -218,20 +189,6 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             non-linear stages, fixed MIDI note mapping (36–45), and individual multi-out routing.
           </p>
         </div>
-
-        <figure class="section-shot">
-          <img
-            src={`${base}images/synth.png`}
-            alt="Full SYNTH view of MFDM - Drum Machine showing BD1, BD2, Machine, Snare, Clap, Rimshot, HiHats, Cymbals, and Master panels"
-            width="2724"
-            height="1536"
-            loading="lazy"
-          />
-          <figcaption>
-            <span>SYNTH PANEL — Dedicated knobs, segmented switches &amp; live GR LED metering per bus</span>
-            <span>Standalone · VST3 · AU</span>
-          </figcaption>
-        </figure>
 
         <ul class="voices-grid" role="list">
           {VOICES.map((voice) => (
@@ -292,20 +249,6 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             ratchets, global swing, instant phase reset, and full JSON preset recall.
           </p>
         </div>
-
-        <figure class="section-shot">
-          <img
-            src={`${base}images/sequencer.png`}
-            alt="Full SEQUENCER view of MFDM - Drum Machine showing active steps, velocity bars, accents, probability badges, and 2x ratchets on 09 - Amen Break"
-            width="2724"
-            height="1536"
-            loading="lazy"
-          />
-          <figcaption>
-            <span>DRUM GRID — Live 32-step view showing per-step velocity, accents, 50% crash probability &amp; 2x snare ratchets</span>
-            <span>Per-track lengths 1–32 + live RESET</span>
-          </figcaption>
-        </figure>
 
         <ul class="seq-grid" role="list">
           {SEQUENCER_CAPABILITIES.map((cap, idx) => (
@@ -419,7 +362,7 @@ const base = import.meta.env.BASE_URL.endsWith('/')
             <span class="step-badge" aria-hidden="true">1</span>
             <h3>Download &amp; Unzip</h3>
             <p>
-              Download <a href={SITE_CONFIG.downloadUrl} style="color: var(--amber);"><code>{SITE_CONFIG.archiveName}</code></a> and extract the Standalone app,
+              Download <a href={SITE_CONFIG.downloadUrl} class="install-download-link"><code>{SITE_CONFIG.archiveName}</code></a> and extract the Standalone app,
               VST3 plugin, Audio Unit component, and <code>INSTALL.txt</code>.
             </p>
           </li>

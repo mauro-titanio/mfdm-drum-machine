@@ -19,7 +19,6 @@ web/.astro/
 
 # AI agent / session artifacts
 GOAL.md
-DESIGN.md
 AGENTS.md
 CLAUDE.md
 PLAN.md
